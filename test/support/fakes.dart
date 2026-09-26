@@ -23,6 +23,12 @@ class FakePresence extends PresenceService {
 
   @override
   Future<List<Map<String, Object?>>> currentlyPresent() async => rows;
+
+  /// Séjours dont l'historique est regroupé (comme le vrai service).
+  List<PresenceStay> stays = [];
+
+  @override
+  Future<List<PresenceGroup>> historyGroups() async => groupStays(stays);
 }
 
 /// Formations factices : évite d'ouvrir SQLite dans un test de widget.

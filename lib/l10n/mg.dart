@@ -43,6 +43,11 @@ abstract final class Mg {
   static const presentsTitle = 'Mpiandry eto ankehitriny';
   static const nonePresent = 'Tsy misy mpiandry eto.';
   static const seePresents = 'Jereo izay eto';
+  static const mpiandryTitle = 'Mpiandry';
+  static const tabNow = 'Eto ankehitriny';
+  static const tabHistory = 'Tantara';
+  static const historyEmpty = 'Mbola tsy misy tantara.';
+  static const stayStill = 'Mbola eto';
   static String presentCardSince(String card, String date) =>
       'Karatra $card · tonga ny $date';
   static const absent = 'Tsy eto';

@@ -8,9 +8,11 @@ import 'package:toby_app/screens/formations_screen.dart';
 import 'package:toby_app/screens/home_screen.dart';
 import 'package:toby_app/screens/malade_form_screen.dart';
 import 'package:toby_app/screens/malades_screen.dart';
+import 'package:toby_app/screens/presents_screen.dart';
 import 'package:toby_app/services/bien_service.dart';
 import 'package:toby_app/services/formation_service.dart';
 import 'package:toby_app/services/malade_service.dart';
+import 'package:toby_app/services/presence_service.dart';
 
 import 'support/fakes.dart';
 
@@ -57,6 +59,29 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text(Mg.ongoing), findsOneWidget);
     _expectNotSqueezed(tester, find.text(_longName));
+  });
+
+  testWidgets('historique des mpiandry : nom long, texte agrandi',
+      (tester) async {
+    const nom = 'RAKOTOMALALA Andriamahefa Jean Baptiste';
+    final presence = FakePresence([]);
+    presence.stays = [
+      PresenceStay(
+        id: 1,
+        fullName: nom,
+        numCarte: '12/105',
+        entree: DateTime(2026, 9, 22, 18),
+        sortie: DateTime(2026, 9, 25, 9),
+      ),
+    ];
+    await pumpScreen(tester, PresentsScreen(presence: presence),
+        textScale: _maxScale);
+    await tester.tap(find.text(Mg.tabHistory));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    _expectNotSqueezed(tester, find.text(nom));
+    expect(find.text('22/09/2026 → 25/09/2026'), findsOneWidget);
   });
 
   testWidgets('malades : nom long, texte agrandi', (tester) async {

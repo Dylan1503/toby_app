@@ -5,9 +5,11 @@ import 'package:toby_app/screens/biens_screen.dart';
 import 'package:toby_app/screens/formations_screen.dart';
 import 'package:toby_app/screens/home_screen.dart';
 import 'package:toby_app/screens/malades_screen.dart';
+import 'package:toby_app/screens/presents_screen.dart';
 import 'package:toby_app/services/bien_service.dart';
 import 'package:toby_app/services/formation_service.dart';
 import 'package:toby_app/services/malade_service.dart';
+import 'package:toby_app/services/presence_service.dart';
 
 import 'support/fakes.dart';
 
@@ -50,6 +52,62 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('1'), findsOneWidget);
+  });
+
+  testWidgets('mpiandry : onglet Tantara, un groupe par séjour',
+      (tester) async {
+    PresenceStay stay(int id, String name, DateTime in_, [DateTime? out]) =>
+        PresenceStay(
+          id: id,
+          fullName: name,
+          numCarte: '1/10$id',
+          entree: in_,
+          sortie: out,
+        );
+    final presence = FakePresence([]);
+    presence.stays = [
+      // A et B arrivent ensemble le 22 et partent ensemble le 25
+      stay(1, 'Rakoto Jean', DateTime(2026, 9, 22, 8), DateTime(2026, 9, 25, 17)),
+      stay(2, 'Rasoa Marie', DateTime(2026, 9, 22, 9), DateTime(2026, 9, 25, 17, 30)),
+      // C arrive le 23, alors qu'ils sont encore là : son propre groupe
+      stay(3, 'Rabe Paul', DateTime(2026, 9, 23, 10), DateTime(2026, 9, 26, 9)),
+      // D remplace A et B le 25 et est encore là
+      stay(4, 'Hery Luc', DateTime(2026, 9, 25, 18)),
+    ];
+    await pumpScreen(tester, PresentsScreen(presence: presence));
+    await tester.tap(find.text(Mg.tabHistory));
+    await tester.pumpAndSettle();
+
+    // un titre de dates par groupe, le plus récent en premier
+    final titles = [
+      '25/09/2026 → ${Mg.stayStill}', // D, encore là
+      '23/09/2026 → 26/09/2026', // C, arrivé pendant le séjour de A et B
+      '22/09/2026 → 25/09/2026', // A et B
+    ];
+    for (final t in titles) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+    final ys = [for (final t in titles) tester.getTopLeft(find.text(t)).dy];
+    expect(ys[0], lessThan(ys[1]));
+    expect(ys[1], lessThan(ys[2]));
+
+    // A et B sont listés sous le même titre, avec leurs heures
+    expect(find.text('Rakoto Jean'), findsOneWidget);
+    expect(find.text('Rasoa Marie'), findsOneWidget);
+    expect(find.text('${Mg.card('1/101')} · 08:00 → 17:00'), findsOneWidget);
+    // D n'est pas encore parti
+    expect(find.text('${Mg.card('1/104')} · 18:00 → ${Mg.stayStill}'),
+        findsOneWidget);
+    // plus aucun filtre par dates
+    expect(find.byIcon(Icons.calendar_month), findsNothing);
+  });
+
+  testWidgets('mpiandry : historique vide', (tester) async {
+    final presence = FakePresence([]);
+    await pumpScreen(tester, PresentsScreen(presence: presence));
+    await tester.tap(find.text(Mg.tabHistory));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.historyEmpty), findsOneWidget);
   });
 
   testWidgets('formations : liste avec « en cours », et état vide',
