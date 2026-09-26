@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+
+import '../app_services.dart';
+import '../l10n/mg.dart';
+import '../services/malade_service.dart';
+import '../utils/dates.dart';
+import '../widgets/empty_message.dart';
+import '../widgets/app_title.dart';
+import 'malade_detail_screen.dart';
+import 'malade_form_screen.dart';
+
+/// Liste des malades : présents par défaut, ou sortis, ou tous.
+class MaladesScreen extends StatefulWidget {
+  const MaladesScreen({super.key, required this.services});
+
+  final AppServices services;
+
+  @override
+  State<MaladesScreen> createState() => _MaladesScreenState();
+}
+
+enum _Filter { presents, sortis, tous }
+
+class _MaladesScreenState extends State<MaladesScreen> {
+  _Filter _filter = _Filter.presents;
+  late Future<List<Malade>> _future = _load();
+
+  Future<List<Malade>> _load() => widget.services.malade.list(
+        present: switch (_filter) {
+          _Filter.presents => true,
+          _Filter.sortis => false,
+          _Filter.tous => null,
+        },
+      );
+
+  void _reload() {
+    setState(() {
+      _future = _load();
+    });
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
+    if (mounted) _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final service = widget.services.malade;
+    return Scaffold(
+      appBar: AppBar(title: const AppTitle(Mg.sick)),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _open(MaladeFormScreen(service: service)),
+        icon: const Icon(Icons.person_add, size: 30),
+        label: const Text(Mg.newSick),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  for (final f in _Filter.values)
+                    ChoiceChip(
+                      label: Text(switch (f) {
+                        _Filter.presents => Mg.filterPresent,
+                        _Filter.sortis => Mg.filterExited,
+                        _Filter.tous => Mg.filterAll,
+                      }),
+                      // couleur explicite : lisible qu'il soit choisi ou non
+                      labelStyle: TextStyle(
+                        fontSize: 18,
+                        fontWeight: _filter == f ? FontWeight.w700 : null,
+                        color: _filter == f
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : Theme.of(context).colorScheme.onSurface,
+                      ),
+                      selected: _filter == f,
+                      // le fond plein suffit à montrer le choix ; sans crochet,
+                      // les trois filtres tiennent sur une ligne
+                      showCheckmark: false,
+                      onSelected: (_) {
+                        _filter = f;
+                        _reload();
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<Malade>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final malades = snapshot.data ?? const [];
+                if (malades.isEmpty) return const EmptyMessage(Mg.noSick);
+                return ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 110),
+                  itemCount: malades.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final m = malades[i];
+                    final stay = m.isPresent
+                        ? Mg.arrivedOn(displayDay(m.dateEntree))
+                        : Mg.stayedFromTo(
+                            displayDay(m.dateEntree),
+                            displayDay(m.dateSortie!),
+                          );
+                    return ListTile(
+                      title: Text(m.nom),
+                      subtitle: Text(
+                        '${m.age == null ? '' : '${Mg.ageYears(m.age!)} · '}$stay',
+                      ),
+                      trailing: const Icon(Icons.chevron_right, size: 30),
+                      onTap: () => _open(MaladeDetailScreen(
+                        service: service,
+                        maladeId: m.id,
+                      )),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

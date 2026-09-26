@@ -1,0 +1,157 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:toby_app/app_services.dart';
+import 'package:toby_app/database/database_helper.dart';
+import 'package:toby_app/services/api_client.dart';
+import 'package:toby_app/services/bien_service.dart';
+import 'package:toby_app/services/formation_service.dart';
+import 'package:toby_app/services/malade_service.dart';
+import 'package:toby_app/services/presence_service.dart';
+import 'package:toby_app/services/reference_sync_service.dart';
+import 'package:toby_app/services/settings_store.dart';
+import 'package:toby_app/theme.dart';
+
+// Les textes attendus viennent de Mg : une correction de traduction ne casse
+// donc pas ces tests.
+
+/// Présence factice : évite d'ouvrir SQLite dans un test de widget.
+class FakePresence extends PresenceService {
+  FakePresence(this.rows) : super(DatabaseHelper());
+
+  final List<Map<String, Object?>> rows;
+
+  @override
+  Future<List<Map<String, Object?>>> currentlyPresent() async => rows;
+}
+
+/// Formations factices : évite d'ouvrir SQLite dans un test de widget.
+class FakeFormations extends FormationService {
+  FakeFormations(this.formations)
+      : super(DatabaseHelper(), clock: () => DateTime(2026, 9, 26));
+
+  final List<Formation> formations;
+
+  @override
+  Future<List<Formation>> list() async => formations;
+}
+
+/// Malades factices : enregistre les créations au lieu d'écrire en base.
+class FakeMalades extends MaladeService {
+  FakeMalades(this.malades)
+      : super(DatabaseHelper(), clock: () => DateTime(2026, 9, 26));
+
+  final List<Malade> malades;
+  final created = <String>[];
+
+  @override
+  Future<List<Malade>> list({bool? present}) async =>
+      malades.where((m) => present == null || m.isPresent == present).toList();
+
+  @override
+  Future<Malade> create({
+    required String nom,
+    required DateTime dateEntree,
+    int? age,
+    String? adresse,
+    String? sexe,
+    String? situationFamiliale,
+    int? nombreEnfants,
+    String? profession,
+    String? nomFiangonana,
+    bool mpandray = false,
+    bool efaNanaovanaAsa = false,
+    String? dinikaFandraisana,
+  }) async {
+    created.add(nom);
+    return Malade(id: 1, nom: nom, dateEntree: '2026-09-26');
+  }
+}
+
+/// Biens factices : enregistre les créations au lieu d'écrire en base.
+class FakeBiens extends BienService {
+  FakeBiens({this.permanents = const [], this.nonPermanents = const []})
+      : super(DatabaseHelper(), clock: () => DateTime(2026, 9, 26));
+
+  final List<Bien> permanents;
+  final List<Bien> nonPermanents;
+  final createdPermanent = <String>[];
+  final createdNonPermanent = <String>[];
+
+  @override
+  Future<List<Bien>> list({required bool permanent}) async =>
+      permanent ? permanents : nonPermanents;
+
+  @override
+  Future<Bien> createPermanent({
+    required String nom,
+    String? description,
+    DateTime? dateAcquisition,
+  }) async {
+    createdPermanent.add(nom);
+    return Bien(id: 1, permanent: true, nom: nom);
+  }
+
+  @override
+  Future<Bien> createNonPermanent({
+    required String nom,
+    required DateTime dateEntree,
+    String? description,
+    String? nomDonateur,
+  }) async {
+    createdNonPermanent.add(nom);
+    return Bien(id: 1, permanent: false, nom: nom, date: '2026-09-26');
+  }
+}
+
+Future<AppServices> buildServices(
+  FakePresence presence, {
+  FakeFormations? formations,
+  FakeMalades? malades,
+  FakeBiens? biens,
+}) async {
+  SharedPreferences.setMockInitialValues({
+    'id_toby': 4,
+    'num_sinoda': 19,
+    'nom_toby': 'Toby A',
+    'reference_ready': true,
+  });
+  final settings = SettingsStore(await SharedPreferences.getInstance());
+  return AppServices(
+    settings: settings,
+    reference: ReferenceSyncService(
+      api: ApiClient(apiKey: 'k'),
+      db: DatabaseHelper(),
+      settings: settings,
+    ),
+    presence: presence,
+    formation: formations ?? FakeFormations([]),
+    malade: malades ?? FakeMalades([]),
+    bien: biens ?? FakeBiens(),
+  );
+}
+
+/// Affiche [home] comme sur un vrai téléphone : 360 dp de large (720 px à
+/// densité 2) et texte agrandi comme dans l'application (`main.dart`). Un
+/// écran trop large ou un texte non agrandi cachait des défauts de mise en
+/// page (titres écrasés, débordements).
+Future<void> pumpScreen(
+  WidgetTester tester,
+  Widget home, {
+  double textScale = 1.15,
+}) async {
+  tester.view.physicalSize = const Size(720, 1600);
+  tester.view.devicePixelRatio = 2.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    theme: buildTheme(),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: child!,
+    ),
+    home: home,
+  ));
+  await tester.pumpAndSettle();
+}
