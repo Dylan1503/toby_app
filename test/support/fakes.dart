@@ -10,6 +10,7 @@ import 'package:toby_app/services/malade_service.dart';
 import 'package:toby_app/services/presence_service.dart';
 import 'package:toby_app/services/reference_sync_service.dart';
 import 'package:toby_app/services/settings_store.dart';
+import 'package:toby_app/services/sync_service.dart';
 import 'package:toby_app/theme.dart';
 
 // Les textes attendus viennent de Mg : une correction de traduction ne casse
@@ -110,11 +111,30 @@ class FakeBiens extends BienService {
   }
 }
 
+/// Synchro factice : ne fait jamais d'appel réseau dans un test de widget.
+class FakeSync extends SyncService {
+  FakeSync(SettingsStore settings, {this.pending = 0})
+      : super(
+          api: ApiClient(apiKey: 'k'),
+          db: DatabaseHelper(),
+          settings: settings,
+        );
+
+  final int pending;
+
+  @override
+  Future<int> countPending() async => pending;
+
+  @override
+  Future<List<Map<String, Object?>>> history() async => [];
+}
+
 Future<AppServices> buildServices(
   FakePresence presence, {
   FakeFormations? formations,
   FakeMalades? malades,
   FakeBiens? biens,
+  int syncPending = 0,
 }) async {
   SharedPreferences.setMockInitialValues({
     'id_toby': 4,
@@ -134,6 +154,7 @@ Future<AppServices> buildServices(
     formation: formations ?? FakeFormations([]),
     malade: malades ?? FakeMalades([]),
     bien: biens ?? FakeBiens(),
+    sync: FakeSync(settings, pending: syncPending),
   );
 }
 

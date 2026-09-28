@@ -46,7 +46,33 @@ curl -i "https://web.fjkm-safif.mg/api/mobile/toby"    # doit répondre 401
 Réponse des listes paginées : `{"data":[...],"next_after_id":<id>|null}` ; l'app rappelle
 avec `?after_id=<next_after_id>` jusqu'à `null`.
 
+## Réception des données saisies (`POST /api/mobile/sync`)
+
+1. Exécuter `sync_tables.sql` dans phpMyAdmin, une requête `CREATE TABLE` à la
+   fois. Ce sont de nouvelles tables ; aucune table existante n'est modifiée.
+2. Copier `SyncController.php` → `app/Http/Controllers/SyncController.php`.
+3. Dans `routes/api.php`, ajouter `use App\Http\Controllers\SyncController;` en
+   haut, et dans le groupe `mobile` déjà présent :
+   ```php
+   Route::post('sync', [SyncController::class, 'receive']);
+   ```
+
+**Testé en direct le 2026-09-28** (un envoi de test, une ligne par table, avec
+un `id_mpiandry` réel). Premier essai en échec : `SQLSTATE[22007]`, MySQL
+refusait `2026-09-28T08:00:00Z` (l'app envoie de l'ISO 8601) pour la colonne
+`DATETIME` `presence_mpiandry.date_entree`. Corrigé par
+`SyncController::normalizeDate`, qui convertit chaque date/heure reçue au
+format MySQL avant l'écriture. Après correctif : `200 OK`, les 6 lignes
+vérifiées dans phpMyAdmin puis supprimées à la main. La transaction annule
+tout en cas d'échec : le premier essai raté n'a laissé aucune ligne orpheline.
+
+Limite connue, non corrigée : une ligne mal formée (mauvais uuid, liste
+absente) répond `500`, comme une vraie panne serveur — le téléphone la
+retentera donc inutilement au lieu d'abandonner tout de suite. Sans
+conséquence tant que l'app envoie des données bien formées, ce qui est le cas.
+
 ## À faire ensuite (non inclus)
 
-- Endpoint de réception `POST /api/mobile/sync` (dépend de la conception de l'adidy et des `uuid`).
+- Adidy (dépend d'une décision sur les doublons entre deux Toby du même Sinoda).
 - Mises à jour ultérieures des données de référence (colonne `updated_at` disponible).
+- Page de consultation web des données reçues (`mobile_*`), filtrée par Toby.

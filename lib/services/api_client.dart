@@ -26,7 +26,7 @@ class _Retryable implements Exception {
   String toString() => message;
 }
 
-/// Client GET vers l'API Laravel. Le serveur est lent et instable : délai
+/// Client vers l'API Laravel. Le serveur est lent et instable : délai
 /// d'attente long et nouvelles tentatives espacées sur les erreurs réseau
 /// et 5xx. Les erreurs 4xx (ex. 401 clé invalide) ne sont jamais retentées.
 class ApiClient {
@@ -52,18 +52,39 @@ class ApiClient {
   Future<Map<String, dynamic>> getJson(
     String path, [
     Map<String, String>? query,
-  ]) async {
+  ]) {
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    return _sendWithRetry(() => _client.get(uri, headers: _headers()));
+  }
+
+  Future<Map<String, dynamic>> postJson(
+    String path,
+    Map<String, Object?> body,
+  ) {
+    final uri = Uri.parse('$baseUrl$path');
+    return _sendWithRetry(() => _client.post(
+          uri,
+          headers: _headers(json: true),
+          body: jsonEncode(body),
+        ));
+  }
+
+  Map<String, String> _headers({bool json = false}) => {
+        'X-API-Key': apiKey,
+        'Accept': 'application/json',
+        if (json) 'Content-Type': 'application/json',
+      };
+
+  Future<Map<String, dynamic>> _sendWithRetry(
+    Future<http.Response> Function() send,
+  ) async {
     if (apiKey.isEmpty) {
       throw ApiException(Mg.apiKeyMissing);
     }
-    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
 
     for (var attempt = 0;; attempt++) {
       try {
-        final res = await _client.get(uri, headers: {
-          'X-API-Key': apiKey,
-          'Accept': 'application/json',
-        }).timeout(timeout);
+        final res = await send().timeout(timeout);
 
         if (res.statusCode == 200) {
           final decoded = jsonDecode(utf8.decode(res.bodyBytes));

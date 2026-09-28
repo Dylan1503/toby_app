@@ -26,6 +26,7 @@ abstract final class Mg {
   static const trainings = 'Fiofanana';
   static const sick = 'Marary';
   static const goods = 'Fananana';
+  static const send = 'Alefa';
 
   // ---- Fanamboarana (configuration) ----
   static const chooseToby = 'Fidio ny Tobinao';
@@ -204,4 +205,17 @@ abstract final class Mg {
       'Tsy azo tratra ny mpizara na miadana loatra ny fifandraisana. '
       'Jereo ny internet dia andramo indray.';
   static const invalidCursor = 'Nisy olana tamin\'ny fakana ny angona';
+
+  // ---- Alefa (synchronisation manuelle) ----
+  static const syncTitle = 'Alefa';
+  static const syncUpToDate = 'Efa voalefa daholo ny angona.';
+  static String syncPending(int n) => 'Misy $n mbola tsy nalefa.';
+  static const syncSending = 'Mandefa...';
+  static String syncSuccess(int n) => 'Voalefa soamantsara ny $n.';
+  static const syncHistory = 'Tantaran\'ny fandefasana';
+  static const syncNoHistory = 'Mbola tsy nisy fandefasana.';
+  static const statusSent = 'Voalefa';
+  static const statusFailed = 'Tsy voalefa';
+  static const statusPending = 'Miandry';
+  static String attemptCount(int n) => n <= 1 ? 'Andrana 1' : 'Andrana $n';
 }
