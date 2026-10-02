@@ -218,4 +218,56 @@ abstract final class Mg {
   static const statusFailed = 'Tsy voalefa';
   static const statusPending = 'Miandry';
   static String attemptCount(int n) => n <= 1 ? 'Andrana 1' : 'Andrana $n';
+
+  // ---- Mombamomba ny Toby (tantara, birao, ray aman-dreny) ----
+  static const aboutToby = 'Mombamomba ny Toby';
+  static const historyTitle = 'Tantara';
+  static const bureauTitle = 'Birao';
+  static const leadersTitle = 'Ray aman-dreny';
+
+  // -- Tantara --
+  static const foundedDate = 'Niorenana';
+  static const tobyAppellation = 'Anarany';
+  static const bibleWord = "Tenin'Andriamanitra";
+  static const feastDate = 'Isan-keritaona';
+  static const feastDateHint = "Ohatra : alahady faharoa amin'ny volana oktobra";
+  static const distinction = 'Mampiavaka';
+
+  // -- Birao --
+  static String biraoPoste(String poste) => switch (poste) {
+        'filoha' => 'Filoha',
+        'filoha_mpanampy' => 'Filoha mpanampy',
+        'sekreterin_fivoriana' => "Mpitan-tsoratry ny fivoriana",
+        'sekreterin_vola' => "Mpitan-tsoratry ny vola",
+        'mpitahiry_vola' => 'Mpitahiry vola',
+        'mpanolotsaina_1' => 'Mpanolotsaina 1',
+        'mpanolotsaina_2' => 'Mpanolotsaina 2',
+        _ => poste,
+      };
+  static const bureauEmpty = 'Mbola tsy voafenoina.';
+
+  // -- Ray aman-dreny (champs communs Birao / dirigeant) --
+  static const memberName = 'Anarana';
+  static const memberChurch = 'Fitandremana';
+  static const memberContact = 'Fifandraisana';
+  static const memberIsMpitandrina = 'Mpitandrina';
+  static const memberIsMpiandry = 'Mpiandry';
+
+  static const noLeaders = 'Mbola tsy misy ray aman-dreny voasoratra.';
+  static const newLeader = 'Ray aman-dreny vaovao';
+  static const leaderStartDate = 'Daty nanombohana *';
+  static const leaderEndDate = 'Daty niafarana';
+  static const stillInOffice = 'Mbola eo amin\'ny raharaha';
+  static String ledFromTo(String debut, String fin) => '$debut - $fin';
+  static String ledSince(String debut) => "Nanomboka ny $debut";
+  static const closeMandate = 'Mamarana ny raharaha';
+  static const leaderNotFound = 'Tsy hita ny ray aman-dreny.';
+
+  static const leaderNameRequired = "Tsy maintsy fenoina ny anarana";
+  static const startDateFuture =
+      "Tsy azo ho amin'ny hoavy ny daty nanombohana";
+  static const endDateFuture = "Tsy azo ho amin'ny hoavy ny daty niafarana";
+  static String leaderEndBeforeStart(String debut) =>
+      "Tsy azo alohan'ny $debut ny daty niafarana";
+  static const endAlreadyRecorded = 'Efa voasoratra ny daty niafarana';
 }

@@ -2,14 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toby_app/l10n/mg.dart';
 import 'package:toby_app/screens/biens_screen.dart';
+import 'package:toby_app/screens/birao_screen.dart';
+import 'package:toby_app/screens/dirigeants_screen.dart';
 import 'package:toby_app/screens/formations_screen.dart';
 import 'package:toby_app/screens/home_screen.dart';
 import 'package:toby_app/screens/malades_screen.dart';
 import 'package:toby_app/screens/presents_screen.dart';
+import 'package:toby_app/screens/tantara_screen.dart';
+import 'package:toby_app/database/database_helper.dart';
 import 'package:toby_app/services/bien_service.dart';
 import 'package:toby_app/services/formation_service.dart';
 import 'package:toby_app/services/malade_service.dart';
 import 'package:toby_app/services/presence_service.dart';
+import 'package:toby_app/services/tantara_service.dart';
 
 import 'support/fakes.dart';
 
@@ -279,5 +284,84 @@ void main() {
     await tester.tap(find.text(Mg.save));
     await tester.pumpAndSettle();
     expect(biens.createdNonPermanent, ['Riz']);
+  });
+
+  testWidgets('accueil : accès à Mombamomba ny Toby', (tester) async {
+    final services = await buildServices(FakePresence([]));
+    await pumpScreen(tester, HomeScreen(services: services));
+    await tester.tap(find.text(Mg.aboutToby));
+    await tester.pumpAndSettle();
+
+    expect(find.text(Mg.historyTitle), findsOneWidget);
+    expect(find.text(Mg.bureauTitle), findsOneWidget);
+    expect(find.text(Mg.leadersTitle), findsOneWidget);
+  });
+
+  testWidgets('tantara : pré-remplie, puis modifiée et enregistrée',
+      (tester) async {
+    final tantara = FakeTantara(const Tantara(
+      anarana: 'Toby Ambohimanga',
+      teninAndriamanitra: 'Jesosy no fanantenana',
+    ));
+    await pumpScreen(tester, TantaraScreen(service: tantara));
+
+    expect(find.widgetWithText(TextField, 'Toby Ambohimanga'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Toby Ambohimanga'),
+      'Toby Ambohimanga II',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(tantara.saved, ['Toby Ambohimanga II']);
+  });
+
+  testWidgets('birao : les 7 postes, un seul modifié', (tester) async {
+    final birao = FakeBirao();
+    await pumpScreen(tester, BiraoScreen(service: birao));
+
+    // la liste des 7 postes dépasse l'écran : on vérifie chacun en scrollant
+    for (final p in biraoPostes) {
+      await tester.scrollUntilVisible(
+        find.text(Mg.biraoPoste(p)),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
+      expect(find.text(Mg.biraoPoste(p)), findsOneWidget);
+    }
+
+    await tester.scrollUntilVisible(
+      find.text(Mg.biraoPoste('filoha')),
+      -500,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(find.text(Mg.biraoPoste('filoha')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.memberName),
+      'Rakoto Jean',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(birao.updated, ['filoha']);
+  });
+
+  testWidgets('ray aman-dreny : état vide, puis ajout d\'un dirigeant',
+      (tester) async {
+    final dirigeant = FakeDirigeant();
+    final services =
+        await buildServices(FakePresence([]), dirigeant: dirigeant);
+    await pumpScreen(tester, DirigeantsScreen(service: services.dirigeant));
+    expect(find.text(Mg.noLeaders), findsOneWidget);
+
+    await tester.tap(find.text(Mg.newLeader));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.memberName),
+      'Rakoto Jean',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(dirigeant.created, ['Rakoto Jean']);
   });
 }

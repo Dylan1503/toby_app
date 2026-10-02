@@ -5,12 +5,15 @@ import 'package:toby_app/app_services.dart';
 import 'package:toby_app/database/database_helper.dart';
 import 'package:toby_app/services/api_client.dart';
 import 'package:toby_app/services/bien_service.dart';
+import 'package:toby_app/services/birao_service.dart';
+import 'package:toby_app/services/dirigeant_service.dart';
 import 'package:toby_app/services/formation_service.dart';
 import 'package:toby_app/services/malade_service.dart';
 import 'package:toby_app/services/presence_service.dart';
 import 'package:toby_app/services/reference_sync_service.dart';
 import 'package:toby_app/services/settings_store.dart';
 import 'package:toby_app/services/sync_service.dart';
+import 'package:toby_app/services/tantara_service.dart';
 import 'package:toby_app/theme.dart';
 
 // Les textes attendus viennent de Mg : une correction de traduction ne casse
@@ -111,6 +114,90 @@ class FakeBiens extends BienService {
   }
 }
 
+/// Tantara factice : évite d'ouvrir SQLite dans un test de widget.
+class FakeTantara extends TantaraService {
+  FakeTantara([this.tantara]) : super(DatabaseHelper());
+
+  Tantara? tantara;
+  final saved = <String>[];
+
+  @override
+  Future<Tantara?> get() async => tantara;
+
+  @override
+  Future<Tantara> save({
+    DateTime? niorenana,
+    String? anarana,
+    String? teninAndriamanitra,
+    String? isanKeritaona,
+    String? mampiavaka,
+  }) async {
+    saved.add(anarana ?? '');
+    tantara = Tantara(
+      anarana: anarana,
+      teninAndriamanitra: teninAndriamanitra,
+      isanKeritaona: isanKeritaona,
+      mampiavaka: mampiavaka,
+    );
+    return tantara!;
+  }
+}
+
+/// Birao factice : évite d'ouvrir SQLite dans un test de widget.
+class FakeBirao extends BiraoService {
+  FakeBirao([List<MembreBirao>? membres])
+      : membres = membres ??
+            [for (final p in biraoPostes) MembreBirao(id: 0, poste: p)],
+        super(DatabaseHelper());
+
+  List<MembreBirao> membres;
+  final updated = <String>[];
+
+  @override
+  Future<List<MembreBirao>> list() async => membres;
+
+  @override
+  Future<void> update(
+    String poste, {
+    String? anarana,
+    String? fitandremana,
+    String? contact,
+    bool mpitandrina = false,
+    bool mpiandry = false,
+  }) async {
+    updated.add(poste);
+  }
+}
+
+/// Dirigeants factices : enregistre les créations au lieu d'écrire en base.
+class FakeDirigeant extends DirigeantService {
+  FakeDirigeant([this.dirigeants = const []])
+      : super(DatabaseHelper(), clock: () => DateTime(2026, 9, 26));
+
+  List<DirigeantToby> dirigeants;
+  final created = <String>[];
+
+  @override
+  Future<List<DirigeantToby>> list() async => dirigeants;
+
+  @override
+  Future<DirigeantToby?> find(int id) async =>
+      dirigeants.where((d) => d.id == id).firstOrNull;
+
+  @override
+  Future<DirigeantToby> create({
+    required String anarana,
+    required DateTime dateDebut,
+    String? fitandremana,
+    String? contact,
+    bool mpitandrina = false,
+    bool mpiandry = false,
+  }) async {
+    created.add(anarana);
+    return DirigeantToby(id: 1, anarana: anarana, dateDebut: '2026-09-26');
+  }
+}
+
 /// Synchro factice : ne fait jamais d'appel réseau dans un test de widget.
 class FakeSync extends SyncService {
   FakeSync(SettingsStore settings, {this.pending = 0})
@@ -134,6 +221,9 @@ Future<AppServices> buildServices(
   FakeFormations? formations,
   FakeMalades? malades,
   FakeBiens? biens,
+  FakeTantara? tantara,
+  FakeBirao? birao,
+  FakeDirigeant? dirigeant,
   int syncPending = 0,
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -154,6 +244,9 @@ Future<AppServices> buildServices(
     formation: formations ?? FakeFormations([]),
     malade: malades ?? FakeMalades([]),
     bien: biens ?? FakeBiens(),
+    tantara: tantara ?? FakeTantara(),
+    birao: birao ?? FakeBirao(),
+    dirigeant: dirigeant ?? FakeDirigeant(),
     sync: FakeSync(settings, pending: syncPending),
   );
 }

@@ -12,6 +12,9 @@ const _syncedTables = [
   'malade',
   'bien_permanent',
   'bien_non_permanent',
+  'toby_tantara',
+  'birao',
+  'dirigeant_toby',
 ];
 
 /// Colonnes locales à ne jamais envoyer : identifiant auto-incrémenté (propre
@@ -22,6 +25,9 @@ const _localOnlyColumns = {
   'id_bien',
   'id_presence',
   'id_formation',
+  'id_tantara',
+  'id_birao',
+  'id_dirigeant',
 };
 
 /// Envoi manuel des données saisies vers le serveur Laravel (`POST

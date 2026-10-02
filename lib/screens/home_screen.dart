@@ -11,6 +11,7 @@ import 'presence_scan.dart';
 import 'presents_screen.dart';
 import 'scan_screen.dart';
 import 'sync_screen.dart';
+import 'toby_info_screen.dart';
 
 /// Accueil : de grandes tuiles avec icône, une par activité.
 /// Les autres modules (adidy, finances, envoi) viendront s'y ajouter.
@@ -85,6 +86,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icons.inventory_2,
                   label: Mg.goods,
                   onTap: () => _open(BiensScreen(services: services)),
+                ),
+                HomeTile(
+                  icon: Icons.info_outline,
+                  label: Mg.aboutToby,
+                  onTap: () => _open(TobyInfoScreen(services: services)),
                 ),
                 HomeTile(
                   icon: Icons.cloud_upload,

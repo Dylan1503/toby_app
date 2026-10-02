@@ -102,3 +102,56 @@ CREATE TABLE mobile_presence_formation (
   KEY idx_formation_uuid (formation_uuid),
   KEY idx_id_mpiandry (id_mpiandry)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Identité du Toby : histoire (fiche unique), bureau (7 postes fixes) et
+-- dirigeants successifs. `poste` identifie le poste du Birao (filoha,
+-- filoha_mpanampy, sekreterin_fivoriana, sekreterin_vola, mpitahiry_vola,
+-- mpanolotsaina_1, mpanolotsaina_2) ; pas de contrainte d'unicité par Toby
+-- côté serveur (le téléphone ne renvoie que ses 7 lignes, jamais plus).
+CREATE TABLE mobile_toby_tantara (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  uuid CHAR(36) NOT NULL,
+  id_toby BIGINT UNSIGNED NOT NULL,
+  niorenana DATE NULL,
+  anarana VARCHAR(250) NULL,
+  tenin_andriamanitra VARCHAR(500) NULL,
+  isan_keritaona VARCHAR(250) NULL,
+  mampiavaka TEXT NULL,
+  created_at TIMESTAMP NULL,
+  updated_at TIMESTAMP NULL,
+  UNIQUE KEY uq_uuid (uuid),
+  KEY idx_id_toby (id_toby)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE mobile_birao (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  uuid CHAR(36) NOT NULL,
+  id_toby BIGINT UNSIGNED NOT NULL,
+  poste VARCHAR(50) NOT NULL,
+  anarana VARCHAR(250) NULL,
+  fitandremana VARCHAR(250) NULL,
+  contact VARCHAR(50) NULL,
+  mpitandrina TINYINT(1) NOT NULL DEFAULT 0,
+  mpiandry TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NULL,
+  updated_at TIMESTAMP NULL,
+  UNIQUE KEY uq_uuid (uuid),
+  KEY idx_id_toby (id_toby)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE mobile_dirigeant_toby (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  uuid CHAR(36) NOT NULL,
+  id_toby BIGINT UNSIGNED NOT NULL,
+  anarana VARCHAR(250) NOT NULL,
+  fitandremana VARCHAR(250) NULL,
+  contact VARCHAR(50) NULL,
+  mpitandrina TINYINT(1) NOT NULL DEFAULT 0,
+  mpiandry TINYINT(1) NOT NULL DEFAULT 0,
+  date_debut DATE NOT NULL,
+  date_fin DATE NULL,
+  created_at TIMESTAMP NULL,
+  updated_at TIMESTAMP NULL,
+  UNIQUE KEY uq_uuid (uuid),
+  KEY idx_id_toby (id_toby)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

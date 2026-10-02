@@ -33,12 +33,26 @@ class SyncController extends Controller
         'presence_mpiandry' => ['id_mpiandry', 'date_entree', 'date_sortie'],
         'formation' => ['titre', 'date_debut', 'date_fin'],
         'presence_formation' => ['formation_uuid', 'id_mpiandry', 'date'],
+        'toby_tantara' => [
+            'niorenana', 'anarana', 'tenin_andriamanitra', 'isan_keritaona',
+            'mampiavaka',
+        ],
+        'birao' => [
+            'poste', 'anarana', 'fitandremana', 'contact', 'mpitandrina',
+            'mpiandry',
+        ],
+        'dirigeant_toby' => [
+            'anarana', 'fitandremana', 'contact', 'mpitandrina', 'mpiandry',
+            'date_debut', 'date_fin',
+        ],
     ];
 
     /** Colonnes date/heure : le téléphone envoie de l'ISO 8601
      * (`2026-09-28T08:00:00Z`), MySQL attend `Y-m-d H:i:s` ou `Y-m-d`. */
     private const DATETIME_COLUMNS = ['date_entree', 'date_sortie']; // DATETIME (heure)
-    private const DATE_COLUMNS = ['date_acquisition', 'date_debut', 'date_fin', 'date']; // DATE seul
+    private const DATE_COLUMNS = [
+        'date_acquisition', 'date_debut', 'date_fin', 'date', 'niorenana',
+    ]; // DATE seul
     // "date_entree"/"date_sortie" sont DATETIME pour presence_mpiandry mais DATE
     // pour malade et bien_non_permanent ; distingué par table ci-dessous.
     private const DATE_ONLY_TABLES = ['malade', 'bien_permanent', 'bien_non_permanent'];
@@ -114,7 +128,7 @@ class SyncController extends Controller
             $parsed = Carbon::parse($value);
         } catch (\Throwable) {
             throw new \InvalidArgumentException(
-                "date invalide pour \"$table.$column\" : \"$value\""
+                sprintf('date invalide pour "%s.%s" : "%s"', $table, $column, $value)
             );
         }
         return $isDateTimeColumn ? $parsed->format('Y-m-d H:i:s') : $parsed->format('Y-m-d');

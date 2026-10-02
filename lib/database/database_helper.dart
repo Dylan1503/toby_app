@@ -15,6 +15,21 @@ const syncTables = <String>[
   'adidy_fiangonana',
   'depense',
   'entree_financiere',
+  'toby_tantara',
+  'birao',
+  'dirigeant_toby',
+];
+
+/// Postes fixes du Birao, dans l'ordre d'affichage (une ligne par poste,
+/// pré-remplie vide à la création de la base).
+const biraoPostes = <String>[
+  'filoha',
+  'filoha_mpanampy',
+  'sekreterin_fivoriana',
+  'sekreterin_vola',
+  'mpitahiry_vola',
+  'mpanolotsaina_1',
+  'mpanolotsaina_2',
 ];
 
 class DatabaseHelper {
@@ -23,7 +38,11 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper();
 
   static const _dbName = 'toby.db';
-  static const _dbVersion = 1;
+  // v2 : ajout de l'identité du Toby (toby_tantara, birao, dirigeant_toby).
+  // Toute nouvelle table doit être créée à la fois dans _onCreate (nouvelle
+  // installation) et dans _onUpgrade (téléphone qui avait déjà la base) :
+  // _onCreate seul ne s'exécute jamais sur une base existante.
+  static const _dbVersion = 2;
 
   final String? path;
   Database? _db;
@@ -37,7 +56,16 @@ class DatabaseHelper {
       version: _dbVersion,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      final batch = db.batch();
+      _createTobyIdentityTables(batch);
+      await batch.commit(noResult: true);
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -221,6 +249,9 @@ class DatabaseHelper {
         CHECK (id_adidy_mpiandry IS NULL OR id_adidy_fiangonana IS NULL)
       )''');
 
+    // --- Catégorie 3 : identité du Toby (histoire, bureau, dirigeants) ---
+    _createTobyIdentityTables(batch);
+
     batch.execute('''
       CREATE TABLE synchronisation (
         id_sync INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -232,6 +263,62 @@ class DatabaseHelper {
       )''');
 
     await batch.commit(noResult: true);
+  }
+
+  /// Tables d'identité du Toby, ajoutées en v2. Appelée depuis `_onCreate`
+  /// (nouvelle installation) et `_onUpgrade` (téléphone déjà en v1).
+  void _createTobyIdentityTables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE toby_tantara (
+        id_tantara INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        niorenana TEXT,
+        anarana TEXT,
+        tenin_andriamanitra TEXT,
+        isan_keritaona TEXT,
+        mampiavaka TEXT,
+        is_synced INTEGER NOT NULL DEFAULT 0
+      )''');
+
+    batch.execute('''
+      CREATE TABLE birao (
+        id_birao INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        poste TEXT NOT NULL UNIQUE,
+        anarana TEXT,
+        fitandremana TEXT,
+        contact TEXT,
+        mpitandrina INTEGER NOT NULL DEFAULT 0,
+        mpiandry INTEGER NOT NULL DEFAULT 0,
+        is_synced INTEGER NOT NULL DEFAULT 0
+      )''');
+    // Les 7 postes sont fixes : une ligne vide par poste dès la création de la
+    // base, pour ne jamais avoir à créer/supprimer une ligne de Birao.
+    // is_synced=1 : une ligne encore vide n'a rien à envoyer ; `update()` la
+    // remet à 0 dès qu'un gérant la renseigne.
+    for (final poste in biraoPostes) {
+      batch.insert('birao', {
+        'uuid': newUuid(),
+        'poste': poste,
+        'mpitandrina': 0,
+        'mpiandry': 0,
+        'is_synced': 1,
+      });
+    }
+
+    batch.execute('''
+      CREATE TABLE dirigeant_toby (
+        id_dirigeant INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        anarana TEXT NOT NULL,
+        fitandremana TEXT,
+        contact TEXT,
+        mpitandrina INTEGER NOT NULL DEFAULT 0,
+        mpiandry INTEGER NOT NULL DEFAULT 0,
+        date_debut TEXT NOT NULL,
+        date_fin TEXT,
+        is_synced INTEGER NOT NULL DEFAULT 0
+      )''');
   }
 
   // ---------- Données de référence (téléchargées) ----------

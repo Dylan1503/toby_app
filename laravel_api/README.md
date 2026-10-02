@@ -71,6 +71,32 @@ absente) répond `500`, comme une vraie panne serveur — le téléphone la
 retentera donc inutilement au lieu d'abandonner tout de suite. Sans
 conséquence tant que l'app envoie des données bien formées, ce qui est le cas.
 
+**2026-10-02** : ajout de trois tables (`mobile_toby_tantara`, `mobile_birao`,
+`mobile_dirigeant_toby`) pour l'identité du Toby — histoire, bureau (7 postes
+fixes) et dirigeants successifs. Même mécanisme que le reste : exécuter les
+nouvelles requêtes `CREATE TABLE` de `sync_tables.sql`, aucun redéploiement de
+route nécessaire (`SyncController::TABLES` les reconnaît déjà).
+
+**Testé en direct le 2026-10-02**, d'abord par curl (`id_toby=4`, une ligne
+par nouvelle table), puis — fait notable — **premier envoi réel depuis le
+téléphone** pour toute la synchronisation (pas seulement ces 3 tables) :
+`200 OK`, historique `Voalefa`. Comme le téléphone de test avait accumulé des
+données non envoyées depuis les sessions précédentes (malades, formations,
+biens, présences), cet envoi les a toutes poussées d'un coup vers le serveur.
+Nettoyage à faire (rien de réel n'existe encore pour ce Toby en production) :
+
+```sql
+DELETE FROM mobile_malade WHERE id_toby = 4;
+DELETE FROM mobile_formation WHERE id_toby = 4;
+DELETE FROM mobile_presence_mpiandry WHERE id_toby = 4;
+DELETE FROM mobile_presence_formation WHERE id_toby = 4;
+DELETE FROM mobile_bien_permanent WHERE id_toby = 4;
+DELETE FROM mobile_bien_non_permanent WHERE id_toby = 4;
+DELETE FROM mobile_toby_tantara WHERE id_toby = 4;
+DELETE FROM mobile_birao WHERE id_toby = 4;
+DELETE FROM mobile_dirigeant_toby WHERE id_toby = 4;
+```
+
 ## À faire ensuite (non inclus)
 
 - Adidy (dépend d'une décision sur les doublons entre deux Toby du même Sinoda).
