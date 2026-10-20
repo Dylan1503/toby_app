@@ -48,8 +48,10 @@ void main() {
     expect(await service.currentlyPresent(), isEmpty);
   });
 
-  test('mpiandry non verrouillé : refusé', () async {
-    await expectLater(service.lookup('1/101'), throwsA(isA<ScanException>()));
+  test('mpiandry non verrouillé : scannable quand même', () async {
+    final scan = await service.lookup('1/101');
+    expect(scan.fullName, 'Rabe Paul');
+    expect(scan.isPresent, isFalse);
   });
 
   test('premier scan = entrée, second scan = sortie sur le même enregistrement',
@@ -83,6 +85,32 @@ void main() {
     await service.checkIn(scan);
     await expectLater(service.checkIn(scan), throwsA(isA<ScanException>()));
     expect(await (await db.database).query('presence_mpiandry'), hasLength(1));
+  });
+
+  test('la fiangonana du mpiandry est incluse (présents et historique)',
+      () async {
+    await service.checkIn(await service.lookup('1/100')); // Rakoto, Ilafy
+    await service.checkIn(await service.lookup('1/101')); // Rabe, sans fiangonana
+
+    final present = await service.currentlyPresent();
+    expect(
+      present.firstWhere((r) => r['nom'] == 'Rakoto')['nom_fiangonana'],
+      'Ilafy',
+    );
+    expect(
+      present.firstWhere((r) => r['nom'] == 'Rabe')['nom_fiangonana'],
+      isNull,
+    );
+
+    final stays = await service.history();
+    expect(
+      stays.firstWhere((s) => s.fullName == 'Rakoto Jean').nomFiangonana,
+      'Ilafy',
+    );
+    expect(
+      stays.firstWhere((s) => s.fullName == 'Rabe Paul').nomFiangonana,
+      '', // colonne nulle en base → chaîne vide, jamais null côté app
+    );
   });
 
   test('double sortie refusée', () async {

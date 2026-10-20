@@ -80,7 +80,6 @@ class _ResultSheet extends StatelessWidget {
             const SizedBox(height: 24),
             BigButton(
               label: scan.isPresent ? Mg.recordExit : Mg.recordEntry,
-              icon: scan.isPresent ? Icons.logout : Icons.login,
               onPressed: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 12),

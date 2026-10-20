@@ -45,6 +45,18 @@ class SyncController extends Controller
             'anarana', 'fitandremana', 'contact', 'mpitandrina', 'mpiandry',
             'date_debut', 'date_fin',
         ],
+        'type_adidy' => [
+            'nom', 'unite', 'periodicite', 'cible', 'cible_repetee', 'pour', 'actif',
+        ],
+        'adidy_versement' => [
+            'type_adidy_uuid', 'id_mpiandry', 'id_fiangonana', 'montant', 'date',
+            'mois_concerne',
+        ],
+        'depense' => ['montant', 'motif', 'date'],
+        'entree_financiere' => [
+            'malade_uuid', 'mois_concerne', 'nom', 'motif', 'montant', 'date',
+        ],
+        'financement_config' => ['montant_loyer_mensuel', 'montant_droit_admission'],
     ];
 
     /** Colonnes date/heure : le téléphone envoie de l'ISO 8601
@@ -112,6 +124,42 @@ class SyncController extends Controller
         return response()->json(['accepted' => $accepted]);
     }
 
+    /**
+     * Renvoie tout ce que ce Toby a déjà synchronisé, table par table — sert
+     * à restaurer les données sur un téléphone neuf (perdu, cassé, app
+     * réinstallée) : rien d'autre ne permet de les récupérer, l'app ne
+     * retélécharge jamais ses propres données après les avoir envoyées.
+     * Déclenché à la main par le gérant (bouton « Restaurer » dans Alefa),
+     * jamais automatique.
+     */
+    public function restore(Request $request): JsonResponse
+    {
+        $idToby = (int) $request->input('id_toby');
+        if ($idToby <= 0) {
+            return response()->json(['message' => 'id_toby manquant'], 422);
+        }
+        if (!DB::table('s_toby')->where('IDS_Toby', $idToby)->exists()) {
+            return response()->json(['message' => 'Toby inconnu'], 422);
+        }
+
+        $result = [];
+        foreach (self::TABLES as $key => $columns) {
+            $table = 'mobile_' . $key;
+            $rows = DB::table($table)->where('id_toby', $idToby)->get(['uuid', ...$columns]);
+            $result[$key] = $rows->map(function ($row) use ($key, $columns) {
+                $row = (array) $row;
+                foreach ($columns as $c) {
+                    if ($row[$c] !== null) {
+                        $row[$c] = $this->denormalizeDate($key, $c, $row[$c]);
+                    }
+                }
+                return $row;
+            })->values()->all();
+        }
+
+        return response()->json($result);
+    }
+
     /** Convertit une date envoyée par le téléphone au format attendu par MySQL. */
     private function normalizeDate(string $table, string $column, mixed $value): mixed
     {
@@ -132,5 +180,19 @@ class SyncController extends Controller
             );
         }
         return $isDateTimeColumn ? $parsed->format('Y-m-d H:i:s') : $parsed->format('Y-m-d');
+    }
+
+    /** Inverse de `normalizeDate` pour les colonnes DATETIME seulement : le
+     * DATETIME MySQL naïf ("2026-09-28 08:00:00") redevient l'ISO 8601 UTC
+     * ("2026-09-28T08:00:00Z") que le téléphone sait reparser correctement
+     * (sans le "Z", Dart l'interpréterait comme une heure locale, pas UTC). */
+    private function denormalizeDate(string $table, string $column, mixed $value): mixed
+    {
+        $isDateTimeColumn = in_array($column, self::DATETIME_COLUMNS, true)
+            && !in_array($table, self::DATE_ONLY_TABLES, true);
+        if (!$isDateTimeColumn) {
+            return $value;
+        }
+        return str_replace(' ', 'T', (string) $value) . 'Z';
     }
 }

@@ -17,6 +17,7 @@ abstract final class Mg {
   static const undo = 'Foano';
   static const undone = 'Voafafa';
   static const notProvided = 'Tsy voalaza';
+  static const edit = 'Hanova';
   static String unexpected(Object e) => 'Nisy olana tsy nampoizina: $e';
 
   // ---- Fandraisana (accueil) ----
@@ -29,6 +30,8 @@ abstract final class Mg {
   static const send = 'Alefa';
 
   // ---- Fanamboarana (configuration) ----
+  static const welcome = 'Tongasoa';
+  static const welcomeVerse = '"Andraso ary ny ondriko". Jaona 1 : 16d';
   static const chooseToby = 'Fidio ny Tobinao';
   static const noToby = 'Tsy misy Toby azo fidiana.';
   static String sinoda(String? name, int number) =>
@@ -78,7 +81,6 @@ abstract final class Mg {
   static const qrUnknown = 'Tsy fantatra ity QR ity';
   static const cardNumberInvalid = 'Tsy mety ny laharan\'ny karatra';
   static const mpiandryUnknown = 'Tsy fantatra ity mpiandry ity';
-  static const cardNotValid = 'Tsy mbola manan-kery ity karatra ity';
   static const alreadyPresent = 'Efa eto izy';
   static const noOpenEntry = 'Tsy misy fidirana mbola tsy nivoaka';
   static const exitAlreadyRecorded = 'Efa voasoratra ny fivoahana';
@@ -107,6 +109,8 @@ abstract final class Mg {
       'Tsy mety ho alohan\'ny daty nanombohana ny daty farany';
   static String notOngoing(String a, String b) =>
       'Tsy mandeha androany io fiofanana io (ny $a hatramin\'ny $b)';
+  static const trainingLocked =
+      'Tsy azo ovaina intsony, satria efa nanomboka ny fiofanana.';
 
   // ---- Marary ----
   static const newSick = 'Marary vaovao';
@@ -114,6 +118,7 @@ abstract final class Mg {
   static const filterExited = 'Nivoaka';
   static const filterAll = 'Rehetra';
   static const noSick = 'Tsy misy marary.';
+  static const sickSearchHint = "Anaran'ny marary";
   static const sickNotFound = 'Tsy hita ny marary.';
   static const sickName = 'Anarana *';
   static const sickArrival = 'Daty nahatongavana *';
@@ -141,6 +146,8 @@ abstract final class Mg {
   static String exitBeforeArrival(String d) =>
       'Tsy azo alohan\'ny nahatongavana ny fivoahana ($d)';
   static const exitFuture = 'Tsy azo ho amin\'ny hoavy ny daty nivoahana';
+  static const sickLocked =
+      'Tsy azo ovaina intsony, satria efa nivoaka.';
 
   // Textes affichés pour les valeurs enregistrées (elles restent en français).
   static const male = 'Lahy';
@@ -194,6 +201,8 @@ abstract final class Mg {
       'Tsy azo alohan\'ny nidirana ny famerenana ($d)';
   static const returnFuture = 'Tsy azo ho amin\'ny hoavy ny daty famerenana';
   static const returnAlready = 'Efa voasoratra ny famerenana';
+  static const goodLocked =
+      'Tsy azo ovaina intsony, satria efa naverina.';
 
   // ---- Fifandraisana amin'ny mpizara ----
   static const apiKeyMissing =
@@ -218,6 +227,17 @@ abstract final class Mg {
   static const statusFailed = 'Tsy voalefa';
   static const statusPending = 'Miandry';
   static String attemptCount(int n) => n <= 1 ? 'Andrana 1' : 'Andrana $n';
+
+  static const restoreButton = 'Restaurer';
+  static const restoreConfirmTitle = "Hamerina ny angona?";
+  static const restoreConfirmBody =
+      "Hangalana avy any amin'ny serveur ny angona rehetra efa nalefan'ity "
+      "Toby ity teo aloha, ohatra raha nanova finday na nametraka ny "
+      "application indray. Tsy hamerina in-droa izay efa eto amin'ity "
+      "finday ity.";
+  static String restoreSuccess(int n) => n == 0
+      ? "Tsy nisy angona azo averina."
+      : 'Naverina soamantsara ny $n.';
 
   // ---- Mombamomba ny Toby (tantara, birao, ray aman-dreny) ----
   static const aboutToby = 'Mombamomba ny Toby';
@@ -270,4 +290,135 @@ abstract final class Mg {
   static String leaderEndBeforeStart(String debut) =>
       "Tsy azo alohan'ny $debut ny daty niafarana";
   static const endAlreadyRecorded = 'Efa voasoratra ny daty niafarana';
+
+  // ---- Fanavaozana ny angona (mpiandry/fiangonana) ----
+  static const refreshTitle = "Fanavaozana ny angona";
+  static const refreshInfo =
+      "Alaina ihany ny mpiandry sy ny fiangonana vaovao na novaozina "
+      "hatramin'ny fakana farany. Mila internet.";
+  static const refreshAction = 'Avaozy';
+  static const refreshInProgress = "Mizaha raha misy vaovao...";
+  static String refreshLastDone(String date) => "Farany: $date";
+  static const refreshNever = "Mbola tsy voavaozana";
+  static String refreshDone(int n) =>
+      n == 0 ? 'Tsy nisy vaovao.' : "Vaovao na novaozina: $n";
+  static const refreshMpiandryLabel = 'Mpiandry';
+  static const refreshFiangonanaLabel = 'Fiangonana';
+
+  // ---- Adidy ----
+  static const adidyTitle = 'Adidy';
+  static const adidyTypes = 'Karazana adidy';
+  static const newAdidyType = 'Karazana adidy vaovao';
+  static const adidyTypeName = 'Anarana *';
+  static const adidyTypeUnit = 'Singa (Ar, kg...)';
+  static const adidyPeriodicite = 'Matetika';
+  static const adidyCible = "Tanjona isan-taona *";
+  static const adidyCibleLabel = 'Tanjona isan-taona';
+  static const adidyCibleMensuelle = 'Tanjona isam-bolana *';
+  static const adidyCibleMensuelleLabel = 'Tanjona isam-bolana';
+  static const noAdidyTypes =
+      "Mbola tsy misy karazana adidy voafaritra ho an'ity Toby ity.";
+  static String periodiciteLabel(String p) => switch (p) {
+        'journalier' => 'Isan\'andro',
+        'mensuel' => 'Isam-bolana',
+        'annuel' => 'Isan-taona',
+        _ => p,
+      };
+  static const adidyTypeNameRequired = "Tsy maintsy fenoina ny anarana";
+  static const adidyPeriodiciteInvalid = 'Matetika tsy ekena';
+  static const adidyCibleInvalid = "Tsy maintsy mihoatra ny aotra ny tanjona";
+  static const adidyTypeLocked =
+      "Tsy azo ovaina intsony, satria efa misy vola naloa tamin'ity karazany ity.";
+  static const adidyTypeRemove = 'Esory';
+  static const adidyTypeRemoveConfirmTitle = "Esorina ity karazana ity?";
+  static const adidyTypeRemoveConfirmBody =
+      "Tsy ho hita intsony amin'ny lisitra sy ny skana ity karazana ity, "
+      "fa ny tantaran'ny vola efa naloa tamin'ity dia mijanona daholo.";
+  static const adidyMontantInvalid = "Tsy maintsy mihoatra ny aotra ny vola/entana";
+  static const adidyDateFuture = "Tsy azo ho amin'ny hoavy ny daty";
+  static const adidyScanTitle = 'Adidin\'ny mpiandry';
+  static const adidyNewVersement = 'Vaky adidy vaovao';
+  static String adidyProgress(String paid, String target, String? unite) =>
+      unite == null ? '$paid / $target' : '$paid / $target $unite';
+  static const adidyReached = 'Vita ny tanjona';
+  static const adidyAmount = 'Vola/entana natolotra *';
+  static const noAdidyForMpiandry =
+      "Mbola tsy misy karazana adidy voafaritra ho an'ny mpiandry.";
+
+  // Mois concerné (versement mensuel) : distinct de la date réelle du
+  // paiement — un versement de mars peut couvrir l'adidy de janvier.
+  static const months = [
+    'Janoary', 'Febroary', 'Martsa', 'Aprily', 'Mey', 'Jona', //
+    'Jolay', 'Aogositra', 'Septambra', 'Oktobra', 'Novambra', 'Desambra',
+  ];
+  static const adidyMonth = 'Volana *';
+  static const adidyMonthRequired = 'Tsy maintsy misafidy volana';
+  static String adidyMonthRow(String month, double amount, String? unite) {
+    if (amount <= 0) return '$month : —';
+    final amt = amount.toStringAsFixed(0);
+    return unite == null ? '$month : $amt' : '$month : $amt $unite';
+  }
+  static String adidyMonthsDone(int done, int total) => '$done / $total volana';
+
+  // ---- Adidy : Fiangonana ----
+  static const adidyForMpiandry = 'Mpiandry';
+  static const adidyForFiangonana = 'Fiangonana';
+  static const adidyFiangonanaTitle = "Adidin'ny Fiangonana";
+  static const adidyFiangonanaSearchHint = "Anaran'ny Fiangonana";
+  static const adidyFiangonanaSearchEmpty =
+      "Soraty ny anarana hikarohana Fiangonana.";
+  static const noFiangonanaFound =
+      'Tsy misy Fiangonana mifanaraka amin\'izany, amin\'ity Sinoda ity.';
+  static const noAdidyTypesFiangonana =
+      "Mbola tsy misy karazana adidy voafaritra ho an'ny Fiangonana, amin'ity Toby ity.";
+  static const noAdidyForFiangonana =
+      "Mbola tsy misy karazana adidy voafaritra ho an'ny Fiangonana.";
+
+  // ---- Financement ----
+  static const financement = 'Vola';
+
+  static const financementAmountPaid = 'Vola naloa *';
+  static String entreeProgress(String paid, String target) =>
+      '$paid / $target Ar';
+  static String entreeTotalPaid(String paid) => '$paid Ar voaloa';
+  static String monthYearLabel(String yyyyMm) {
+    final p = yyyyMm.split('-');
+    final m = int.tryParse(p.length == 2 ? p[1] : '');
+    if (m == null || m < 1 || m > 12) return yyyyMm;
+    return '${months[m - 1]} ${p[0]}';
+  }
+
+  static const maladeFinancement = 'Fandoavam-bola';
+  static const entreeMonthOutOfRange =
+      "Tsy tao anatin'ny fitoerany ny volana voafidy.";
+  static const loyerLabel = 'Hofan-trano';
+  static const droitLabel = 'Saram-pidirana';
+  static const noFinancementConfig =
+      "Tsy mandray hofan-trano na saram-pidirana amin'ny marary ity Toby ity.";
+
+  static const financementConfigTitle = 'Hofan-trano sy saram-pidirana';
+  static const loyerMensuelLabel = 'Hofan-trano isam-bolana (tsy voatery)';
+  static const droitAdmissionLabel = 'Saram-pidirana (tsy voatery)';
+
+  static const fidiranaTitle = 'Fidirana';
+  static const newFidirana = 'Fidirana vaovao';
+  static const noFidirana = 'Mbola tsy misy fidirana voasoratra.';
+  static const fidiranaMontant = 'Vola *';
+  static const fidiranaNom = 'Avy amin\'iza (tsy voatery)';
+  static const fidiranaMotif = "Anton'ny fidirana (tsy voatery)";
+
+  static const depenseTitle = 'Fandaniana';
+  static const newDepense = 'Fandaniana vaovao';
+  static const noDepenses = 'Mbola tsy misy fandaniana voasoratra.';
+  static const depenseMontant = 'Vola *';
+  static const depenseMotif = "Anton'ny fandaniana";
+  static const depenseDate = 'Daty';
+  static const financementMontantInvalid =
+      'Tsy maintsy mihoatra ny aotra ny vola';
+
+  static const financementBalance = 'Vola sisa';
+  static const financementTotalRentrees = "Fitambaran'ny fidirana";
+  static const financementTotalDepenses = "Fitambaran'ny fandaniana";
+  static const financementPeriodYear = "Amin'ity taona ity";
+  static const financementPeriodMonth = "Amin'ity volana ity";
 }

@@ -70,6 +70,7 @@ void main() {
         id: 1,
         fullName: nom,
         numCarte: '12/105',
+        nomFiangonana: '',
         entree: DateTime(2026, 9, 22, 18),
         sortie: DateTime(2026, 9, 25, 9),
       ),

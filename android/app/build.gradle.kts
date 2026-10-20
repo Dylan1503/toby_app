@@ -34,6 +34,15 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // R8 (actif par defaut en release) supprime le constructeur sans
+            // parametre des classes ML Kit du scanner QR (CommonComponentRegistrar,
+            // BarcodeRegistrar, VisionCommonRegistrar), qui ne sont appelees que
+            // par reflexion -> NoSuchMethodException au premier scan, repere le
+            // 2026-10-02 (ca marchait en debug). App hors Play Store, taille APK
+            // non critique : on desactive la minification plutot que de maintenir
+            // des regles ProGuard au cas par cas pour chaque plugin reflechissant.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

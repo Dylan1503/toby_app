@@ -3,25 +3,32 @@ import 'package:flutter/material.dart';
 import '../l10n/mg.dart';
 import '../services/formation_service.dart';
 import '../services/presence_service.dart';
+import '../utils/dates.dart';
 import '../widgets/date_picker.dart';
 import '../widgets/save_bar.dart';
 import '../widgets/app_title.dart';
 
-/// Création d'une formation : titre, date de début, date de fin (une ou
-/// plusieurs journées).
+/// Création d'une formation, ou modification d'une formation pas encore
+/// commencée ([existing] non null) : titre, date de début, date de fin (une
+/// ou plusieurs journées).
 class FormationFormScreen extends StatefulWidget {
-  const FormationFormScreen({super.key, required this.service});
+  const FormationFormScreen({super.key, required this.service, this.existing});
 
   final FormationService service;
+  final Formation? existing;
 
   @override
   State<FormationFormScreen> createState() => _FormationFormScreenState();
 }
 
 class _FormationFormScreenState extends State<FormationFormScreen> {
-  final _titre = TextEditingController();
-  late DateTime _debut = _dateOnly(DateTime.now());
-  late DateTime _fin = _debut;
+  late final _titre = TextEditingController(text: widget.existing?.titre);
+  late DateTime _debut = widget.existing == null
+      ? _dateOnly(DateTime.now())
+      : parseDay(widget.existing!.dateDebut)!;
+  late DateTime _fin = widget.existing == null
+      ? _debut
+      : parseDay(widget.existing!.dateFin)!;
   bool _saving = false;
   String? _error;
 
@@ -58,7 +65,17 @@ class _FormationFormScreenState extends State<FormationFormScreen> {
       _error = null;
     });
     try {
-      await widget.service.create(titre: _titre.text, debut: _debut, fin: _fin);
+      final existing = widget.existing;
+      if (existing == null) {
+        await widget.service.create(titre: _titre.text, debut: _debut, fin: _fin);
+      } else {
+        await widget.service.update(
+          id: existing.id,
+          titre: _titre.text,
+          debut: _debut,
+          fin: _fin,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop();
     } on ScanException catch (e) {
@@ -82,7 +99,6 @@ class _FormationFormScreenState extends State<FormationFormScreen> {
           _show(value),
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
         ),
-        trailing: const Icon(Icons.calendar_month, size: 32),
         onTap: () => _pick(start: start),
       ),
     );
@@ -91,7 +107,9 @@ class _FormationFormScreenState extends State<FormationFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppTitle(Mg.newTraining)),
+      appBar: AppBar(
+        title: AppTitle(widget.existing?.titre ?? Mg.newTraining),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

@@ -24,12 +24,17 @@ class TobyInfoScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const Center(
+            child: Image(
+              image: AssetImage('assets/images/logo_fjkm.png'),
+              height: 110,
+            ),
+          ),
+          const SizedBox(height: 16),
           Card(
             margin: EdgeInsets.zero,
             child: ListTile(
-              leading: const Icon(Icons.menu_book, size: 32),
               title: const Text(Mg.historyTitle),
-              trailing: const Icon(Icons.chevron_right, size: 30),
               onTap: () => open(TantaraScreen(service: services.tantara)),
             ),
           ),
@@ -37,9 +42,7 @@ class TobyInfoScreen extends StatelessWidget {
           Card(
             margin: EdgeInsets.zero,
             child: ListTile(
-              leading: const Icon(Icons.groups_2, size: 32),
               title: const Text(Mg.bureauTitle),
-              trailing: const Icon(Icons.chevron_right, size: 30),
               onTap: () => open(BiraoScreen(service: services.birao)),
             ),
           ),
@@ -47,9 +50,7 @@ class TobyInfoScreen extends StatelessWidget {
           Card(
             margin: EdgeInsets.zero,
             child: ListTile(
-              leading: const Icon(Icons.history_edu, size: 32),
               title: const Text(Mg.leadersTitle),
-              trailing: const Icon(Icons.chevron_right, size: 30),
               onTap: () => open(DirigeantsScreen(service: services.dirigeant)),
             ),
           ),

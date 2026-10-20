@@ -75,12 +75,20 @@ class _NowTab extends StatelessWidget {
           itemBuilder: (_, i) {
             final r = rows[i];
             final since = DateTime.tryParse('${r['date_entree']}')?.toLocal();
+            final nomFiangonana = (r['nom_fiangonana'] as String?) ?? '';
             return ListTile(
               title: Text('${r['nom'] ?? ''} ${r['prenom'] ?? ''}'.trim()),
-              subtitle: Text(Mg.presentCardSince(
-                '${r['num_carte']}',
-                since == null ? '${r['date_entree']}' : _stamp(since),
-              )),
+              subtitle: Text(
+                nomFiangonana.isEmpty
+                    ? Mg.presentCardSince(
+                        '${r['num_carte']}',
+                        since == null ? '${r['date_entree']}' : _stamp(since),
+                      )
+                    : '${Mg.presentCardSince(
+                        '${r['num_carte']}',
+                        since == null ? '${r['date_entree']}' : _stamp(since),
+                      )}\n$nomFiangonana',
+              ),
             );
           },
         );
@@ -175,6 +183,14 @@ class _GroupCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (m.nomFiangonana.isNotEmpty)
+                      Text(
+                        m.nomFiangonana,
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                     Text(
                       '${Mg.card(m.numCarte)} · ${_time(m.entree)} → '
                       '${m.sortie == null ? Mg.stayStill : _time(m.sortie!)}',

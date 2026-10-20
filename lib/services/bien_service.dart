@@ -99,6 +99,64 @@ class BienService {
     return (await find(permanent: false, id: id))!;
   }
 
+  /// Modifie un bien permanent, toujours (pas de notion de sortie). Remet la
+  /// ligne à envoyer, même si elle avait déjà été synchronisée.
+  Future<Bien> updatePermanent({
+    required int id,
+    required String nom,
+    String? description,
+    DateTime? dateAcquisition,
+  }) async {
+    final name = _checkedName(nom);
+    final date = dateAcquisition == null ? null : dayString(dateAcquisition);
+    if (date != null) _notFuture(date, Mg.acquisitionFuture);
+
+    final database = await db.database;
+    await database.update(
+      'bien_permanent',
+      {
+        'nom': name,
+        'description': _clean(description),
+        'date_acquisition': date,
+        'is_synced': 0,
+      },
+      where: 'id_bien = ?',
+      whereArgs: [id],
+    );
+    return (await find(permanent: true, id: id))!;
+  }
+
+  /// Modifie un bien non permanent encore au Toby. Verrouillé dès que la
+  /// date de reprise est posée. Remet la ligne à envoyer, même si elle avait
+  /// déjà été synchronisée.
+  Future<Bien> updateNonPermanent({
+    required int id,
+    required String nom,
+    required DateTime dateEntree,
+    String? description,
+    String? nomDonateur,
+  }) async {
+    final name = _checkedName(nom);
+    final entree = dayString(dateEntree);
+    _notFuture(entree, Mg.entryFuture);
+
+    final database = await db.database;
+    final changed = await database.update(
+      'bien_non_permanent',
+      {
+        'nom': name,
+        'description': _clean(description),
+        'nom_donateur': _clean(nomDonateur),
+        'date_entree': entree,
+        'is_synced': 0,
+      },
+      where: 'id_bien = ? AND date_sortie IS NULL',
+      whereArgs: [id],
+    );
+    if (changed == 0) throw const ScanException(Mg.goodLocked);
+    return (await find(permanent: false, id: id))!;
+  }
+
   Bien _fromRow(bool permanent, Map<String, Object?> r) => Bien(
         id: r['id_bien'] as int,
         permanent: permanent,

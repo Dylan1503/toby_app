@@ -74,6 +74,34 @@ void main() {
       await expectLater(service.recordReprise(b, now),
           throwsA(isA<ScanException>()));
     });
+
+    test('modification : toujours possible, pas de notion de sortie',
+        () async {
+      final b = await service.createPermanent(nom: 'Chapelle');
+      final updated = await service.updatePermanent(
+        id: b.id,
+        nom: 'Chapelle rénovée',
+        description: 'Nouveau toit',
+        dateAcquisition: DateTime(2015, 3, 2),
+      );
+      expect(updated.nom, 'Chapelle rénovée');
+      expect(updated.description, 'Nouveau toit');
+      expect(updated.date, '2015-03-02');
+    });
+
+    test('modification : nom vide ou acquisition dans le futur refusée',
+        () async {
+      final b = await service.createPermanent(nom: 'Chapelle');
+      await expectLater(
+        service.updatePermanent(id: b.id, nom: ' '),
+        throwsA(isA<ScanException>()),
+      );
+      await expectLater(
+        service.updatePermanent(
+            id: b.id, nom: 'X', dateAcquisition: DateTime(2026, 9, 27)),
+        throwsA(isA<ScanException>()),
+      );
+    });
   });
 
   group('bien non permanent', () {
@@ -163,6 +191,48 @@ void main() {
           throwsA(isA<ScanException>()));
       expect((await service.find(permanent: false, id: b.id))!.dateSortie,
           '2026-09-20');
+    });
+
+    test('modification : possible tant que non repris', () async {
+      final b = await don();
+      final updated = await service.updateNonPermanent(
+        id: b.id,
+        nom: 'Sacs de riz (2)',
+        dateEntree: DateTime(2026, 9, 21),
+        nomDonateur: 'Rabe Paul',
+      );
+      expect(updated.nom, 'Sacs de riz (2)');
+      expect(updated.date, '2026-09-21');
+      expect(updated.nomDonateur, 'Rabe Paul');
+    });
+
+    test('modification : refusée une fois le bien repris', () async {
+      final b = await don();
+      await service.recordReprise(b, DateTime(2026, 9, 24));
+      await expectLater(
+        service.updateNonPermanent(
+          id: b.id,
+          nom: 'Sacs de riz (2)',
+          dateEntree: DateTime(2026, 9, 20),
+        ),
+        throwsA(isA<ScanException>()),
+      );
+    });
+
+    test('modification : une ligne déjà synchronisée est remise à envoyer',
+        () async {
+      final b = await don();
+      final row =
+          (await (await db.database).query('bien_non_permanent')).single;
+      await db.markSynced('bien_non_permanent', [row['uuid'] as String]);
+      expect(await db.unsynced('bien_non_permanent'), isEmpty);
+
+      await service.updateNonPermanent(
+        id: b.id,
+        nom: 'Sacs de riz (2)',
+        dateEntree: DateTime(2026, 9, 20),
+      );
+      expect(await db.unsynced('bien_non_permanent'), hasLength(1));
     });
   });
 }

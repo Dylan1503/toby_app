@@ -99,7 +99,6 @@ class _DirigeantFormScreenState extends State<DirigeantFormScreen> {
                 style:
                     const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
-              trailing: const Icon(Icons.calendar_month, size: 32),
               onTap: _pickDebut,
             ),
           ),

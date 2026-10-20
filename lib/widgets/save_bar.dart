@@ -32,7 +32,7 @@ class SaveBar extends StatelessWidget {
                   ),
                 ),
               ),
-            BigButton(label: Mg.save, icon: Icons.check, onPressed: onSave),
+            BigButton(label: Mg.save, onPressed: onSave),
           ],
         ),
       ),

@@ -96,7 +96,6 @@ class _DownloadScreenState extends State<DownloadScreen> {
               const SizedBox(height: 16),
               BigButton(
                 label: Mg.resume,
-                icon: Icons.refresh,
                 onPressed: _start,
               ),
             ],

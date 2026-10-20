@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import '../l10n/mg.dart';
@@ -9,6 +10,7 @@ import '../widgets/date_picker.dart';
 import '../widgets/empty_message.dart';
 import '../widgets/info_row.dart';
 import '../widgets/app_title.dart';
+import 'bien_form_screen.dart';
 
 /// Fiche d'un bien ; pour un don (non permanent), enregistrement de sa reprise.
 class BienDetailScreen extends StatefulWidget {
@@ -58,6 +60,20 @@ class _BienDetailScreenState extends State<BienDetailScreen> {
     }
   }
 
+  Future<void> _edit(Bien b) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BienFormScreen(
+        service: widget.service,
+        permanent: b.permanent,
+        existing: b,
+      ),
+    ));
+    if (!mounted) return;
+    setState(() {
+      _future = _load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Bien?>(
@@ -65,7 +81,17 @@ class _BienDetailScreenState extends State<BienDetailScreen> {
       builder: (context, snapshot) {
         final b = snapshot.data;
         return Scaffold(
-          appBar: AppBar(title: AppTitle(b?.nom ?? widget.bien.nom)),
+          appBar: AppBar(
+            title: AppTitle(b?.nom ?? widget.bien.nom),
+            actions: [
+              if (b != null && (b.permanent || !b.isRepris))
+                IconButton(
+                  tooltip: Mg.edit,
+                  icon: const Icon(Icons.edit),
+                  onPressed: () => _edit(b),
+                ),
+            ],
+          ),
           body: snapshot.connectionState != ConnectionState.done
               ? const Center(child: CircularProgressIndicator())
               : b == null
@@ -96,7 +122,6 @@ class _BienDetailScreenState extends State<BienDetailScreen> {
                                   )
                                 : BigButton(
                                     label: Mg.recordReturn,
-                                    icon: Icons.undo,
                                     onPressed: () => _reprise(b),
                                   ),
                           ),

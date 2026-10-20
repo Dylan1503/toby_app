@@ -4,17 +4,21 @@ import '../app_services.dart';
 import '../l10n/mg.dart';
 import '../widgets/home_tile.dart';
 import '../widgets/app_title.dart';
+import 'adidy_home_screen.dart';
 import 'biens_screen.dart';
+import 'financement_home_screen.dart';
 import 'formations_screen.dart';
 import 'malades_screen.dart';
 import 'presence_scan.dart';
 import 'presents_screen.dart';
+import 'refresh_reference_screen.dart';
 import 'scan_screen.dart';
 import 'sync_screen.dart';
 import 'toby_info_screen.dart';
 
-/// Accueil : de grandes tuiles avec icône, une par activité.
-/// Les autres modules (adidy, finances, envoi) viendront s'y ajouter.
+/// Accueil : bandeau avec verset et logo, puis les tuiles d'usage
+/// quotidien. Le menu latéral (logo + nom du Toby en en-tête) regroupe ce
+/// qui est plus occasionnel : identité du Toby, envoi, rafraîchissement.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.services});
 
@@ -44,11 +48,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final services = widget.services;
+    final scheme = Theme.of(context).colorScheme;
     // La hauteur des tuiles suit la taille du texte pour ne rien couper.
     final scale = MediaQuery.textScalerOf(context).scale(1);
 
     return Scaffold(
       appBar: AppBar(title: AppTitle(services.settings.nomToby ?? Mg.appName)),
+      drawer: _buildDrawer(context),
       body: FutureBuilder<int>(
         future: _presentCount,
         builder: (context, presentSnapshot) {
@@ -57,7 +63,6 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (context, snapshot) {
               final tiles = <Widget>[
                 HomeTile(
-                  icon: Icons.qr_code_scanner,
                   label: Mg.scanCard,
                   highlighted: true,
                   onTap: () => _open(ScanScreen(
@@ -66,51 +71,205 @@ class _HomeScreenState extends State<HomeScreen> {
                   )),
                 ),
                 HomeTile(
-                  icon: Icons.groups,
                   label: Mg.presentNow,
                   count: presentSnapshot.data,
                   onTap: () =>
                       _open(PresentsScreen(presence: services.presence)),
                 ),
                 HomeTile(
-                  icon: Icons.school,
                   label: Mg.trainings,
                   onTap: () => _open(FormationsScreen(services: services)),
                 ),
                 HomeTile(
-                  icon: Icons.local_hospital,
                   label: Mg.sick,
                   onTap: () => _open(MaladesScreen(services: services)),
                 ),
                 HomeTile(
-                  icon: Icons.inventory_2,
                   label: Mg.goods,
                   onTap: () => _open(BiensScreen(services: services)),
                 ),
                 HomeTile(
-                  icon: Icons.info_outline,
-                  label: Mg.aboutToby,
-                  onTap: () => _open(TobyInfoScreen(services: services)),
+                  label: Mg.adidyTitle,
+                  onTap: () => _open(AdidyHomeScreen(services: services)),
                 ),
                 HomeTile(
-                  icon: Icons.cloud_upload,
-                  label: Mg.send,
-                  // 0 masqué : pas d'affichage encombrant quand tout est envoyé
-                  count: (snapshot.data ?? 0) > 0 ? snapshot.data : null,
-                  onTap: () => _open(SyncScreen(service: services.sync)),
+                  label: Mg.financement,
+                  onTap: () => _open(FinancementHomeScreen(services: services)),
                 ),
               ];
-              return GridView.count(
-                crossAxisCount: 2,
-                padding: const EdgeInsets.all(16),
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 16,
-                childAspectRatio: 1.0 / (1.05 + (scale - 1.0) * 0.6),
-                children: tiles,
+              return ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  _Hero(scheme: scheme),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 16,
+                      crossAxisSpacing: 16,
+                      childAspectRatio: 1.0 / (1.05 + (scale - 1.0) * 0.6),
+                      children: tiles,
+                    ),
+                  ),
+                ],
               );
             },
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildDrawer(BuildContext context) {
+    final services = widget.services;
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Row(
+                children: [
+                  ClipOval(
+                    child: Image.asset(
+                      'assets/images/logo_safif.png',
+                      width: 56,
+                      height: 56,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      services.settings.nomToby ?? Mg.appName,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.info_outline, size: 28),
+              title: const Text(Mg.aboutToby),
+              onTap: () {
+                Navigator.pop(context);
+                _open(TobyInfoScreen(services: services));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.cloud_upload, size: 28),
+              title: const Text(Mg.send),
+              trailing: FutureBuilder<int>(
+                future: _pendingSync,
+                builder: (context, snapshot) {
+                  final n = snapshot.data ?? 0;
+                  if (n == 0) return const SizedBox.shrink();
+                  return _CountBadge(n);
+                },
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _open(SyncScreen(
+                  service: services.sync,
+                  restore: services.restore,
+                ));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.cloud_sync, size: 28),
+              title: const Text(Mg.refreshTitle),
+              onTap: () {
+                Navigator.pop(context);
+                _open(RefreshReferenceScreen(services: services));
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bandeau d'accueil : verset, logo SAFIF, mot de bienvenue.
+class _Hero extends StatelessWidget {
+  const _Hero({required this.scheme});
+
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.primary,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+      ),
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+      child: Column(
+        children: [
+          Text(
+            Mg.welcomeVerse,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w600,
+              color: scheme.onPrimary.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipOval(
+            child: Image.asset(
+              'assets/images/logo_safif.png',
+              width: 84,
+              height: 84,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            Mg.welcome,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: scheme.onPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Petit badge rond avec un nombre, utilisé dans le menu latéral.
+class _CountBadge extends StatelessWidget {
+  const _CountBadge(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        '$count',
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: scheme.onPrimaryContainer,
+        ),
       ),
     );
   }

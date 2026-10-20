@@ -131,6 +131,81 @@ void main() {
     expect(await db.unsynced('presence_formation'), isEmpty);
   });
 
+  test('versement d\'adidy : envoyé avec le type_adidy_uuid, pas l\'id local',
+      () async {
+    final typeId = await db.insertLocal('type_adidy', {
+      'nom': 'Vola',
+      'periodicite': 'journalier',
+      'cible': 18250,
+      'pour': 'mpiandry',
+      'actif': 1,
+    });
+    final typeUuid = (await (await db.database)
+            .query('type_adidy', where: 'id_type_adidy = ?', whereArgs: [typeId]))
+        .single['uuid'];
+    await db.insertLocal('adidy_versement', {
+      'id_type_adidy': typeId,
+      'id_mpiandry': 1,
+      'montant': 50,
+      'date': '2026-09-28',
+    });
+
+    final service = serviceFor((_) => ok());
+    await service.push();
+
+    final body = receivedBodies.single;
+    final v = (body['adidy_versement'] as List).single as Map;
+    expect(v['type_adidy_uuid'], typeUuid);
+    expect(v.containsKey('id_type_adidy'), isFalse);
+    expect(v.containsKey('id_versement'), isFalse);
+    expect(v['id_mpiandry'], 1);
+    expect(await db.unsynced('adidy_versement'), isEmpty);
+  });
+
+  test(
+      'rentrée financière liée à un malade (loyer) : envoyée avec malade_uuid',
+      () async {
+    final maladeId =
+        await db.insertLocal('malade', {'nom': 'Rakoto', 'date_entree': '2026-06-20'});
+    final maladeUuid = (await (await db.database)
+            .query('malade', where: 'id_malade = ?', whereArgs: [maladeId]))
+        .single['uuid'];
+    await db.insertLocal('entree_financiere', {
+      'id_malade': maladeId,
+      'mois_concerne': '2026-06',
+      'montant': 20000,
+      'date': '2026-06-25',
+    });
+
+    final service = serviceFor((_) => ok());
+    await service.push();
+
+    final body = receivedBodies.single;
+    final e = (body['entree_financiere'] as List).single as Map;
+    expect(e['malade_uuid'], maladeUuid);
+    expect(e.containsKey('id_malade'), isFalse);
+    expect(e.containsKey('id_entree'), isFalse);
+    expect(e['mois_concerne'], '2026-06');
+  });
+
+  test('rentrée financière libre (fidirana) : pas de malade_uuid', () async {
+    await db.insertLocal('entree_financiere', {
+      'montant': 50000,
+      'date': '2026-09-28',
+      'nom': 'Rabe Paul',
+      'motif': 'Cotisation',
+    });
+
+    final service = serviceFor((_) => ok());
+    await service.push();
+
+    final body = receivedBodies.single;
+    final e = (body['entree_financiere'] as List).single as Map;
+    expect(e['malade_uuid'], isNull);
+    expect(e['nom'], 'Rabe Paul');
+    expect(e['motif'], 'Cotisation');
+  });
+
   test('échec : rien n\'est marqué synchronisé, l\'historique garde l\'échec',
       () async {
     await db.insertLocal('malade', {'nom': 'Rabe', 'date_entree': '2026-09-28'});

@@ -1,0 +1,192 @@
+import '../database/database_helper.dart';
+import '../utils/dates.dart';
+import 'financement_config_service.dart';
+import 'malade_service.dart';
+import 'presence_service.dart';
+import '../l10n/mg.dart';
+
+/// Progression du loyer (Hofan-trano) d'un malade : payé mois par mois sur
+/// la durée du séjour — pas l'année civile, comme pour l'Adidy — jusqu'à sa
+/// sortie (ou aujourd'hui s'il est encore présent).
+class LoyerProgress {
+  const LoyerProgress({
+    required this.montantMensuel,
+    required this.parMois,
+    required this.moisAttendus,
+  });
+
+  final double montantMensuel;
+
+  /// Total payé par mois concerné (clé `"YYYY-MM"`), pas par date de paiement.
+  final Map<String, double> parMois;
+
+  /// Tous les mois du séjour, dans l'ordre.
+  final List<String> moisAttendus;
+
+  /// Nombre de mois du séjour où le montant mensuel attendu est atteint.
+  int get monthsDone =>
+      parMois.values.where((v) => v >= montantMensuel).length;
+
+  bool get atteint => moisAttendus.isNotEmpty && monthsDone >= moisAttendus.length;
+}
+
+/// Progression du droit d'admission (Saram-pidirana) d'un malade : payé une
+/// fois, pas de notion de mois.
+class DroitProgress {
+  const DroitProgress({required this.montantAttendu, required this.total});
+
+  final double montantAttendu;
+  final double total;
+
+  bool get atteint => total >= montantAttendu;
+}
+
+/// Ce qu'un malade doit à ce Toby, selon ce que ce Toby fait payer :
+/// [loyer] et [droit] sont `null` quand ce Toby n'a pas configuré ce
+/// montant (voir `FinancementConfigService`), pas quand le malade n'a rien
+/// payé — un malade qui n'a encore rien versé a quand même un `loyer` non
+/// nul, juste à 0 payé.
+class MaladeFinancementInfo {
+  const MaladeFinancementInfo({this.loyer, this.droit});
+
+  final LoyerProgress? loyer;
+  final DroitProgress? droit;
+}
+
+/// Rentrées d'argent : loyer et droit d'admission liés à un malade, et
+/// rentrées libres (dons, cotisations) qui ne le sont pas.
+class EntreeFinanciereService {
+  EntreeFinanciereService(
+    this.db, {
+    FinancementConfigService? config,
+    DateTime Function()? clock,
+  })  : config = config ?? FinancementConfigService(db),
+        _clock = clock ?? DateTime.now;
+
+  final DatabaseHelper db;
+  final FinancementConfigService config;
+  final DateTime Function() _clock;
+
+  String today() => dayString(_clock());
+
+  static String? _clean(String? s) {
+    final t = s?.trim();
+    return (t == null || t.isEmpty) ? null : t;
+  }
+
+  /// Le loyer (si configuré) et le droit d'admission (si configuré) de
+  /// [malade]. Les deux sont `null` si ce Toby n'en fait payer aucun.
+  Future<MaladeFinancementInfo> progressForMalade(Malade malade) async {
+    final c = await config.get();
+    final database = await db.database;
+
+    LoyerProgress? loyer;
+    final montantLoyer = c?.montantLoyerMensuel;
+    if (montantLoyer != null) {
+      final rows = await database.query(
+        'entree_financiere',
+        where: 'id_malade = ? AND mois_concerne IS NOT NULL',
+        whereArgs: [malade.id],
+      );
+      final parMois = <String, double>{};
+      for (final r in rows) {
+        final mc = r['mois_concerne'] as String;
+        final amount = (r['montant'] as num).toDouble();
+        parMois[mc] = (parMois[mc] ?? 0) + amount;
+      }
+      loyer = LoyerProgress(
+        montantMensuel: montantLoyer,
+        parMois: parMois,
+        moisAttendus: monthsBetween(malade.dateEntree, malade.dateSortie ?? today()),
+      );
+    }
+
+    DroitProgress? droit;
+    final montantDroit = c?.montantDroitAdmission;
+    if (montantDroit != null) {
+      final rows = await database.query(
+        'entree_financiere',
+        where: 'id_malade = ? AND mois_concerne IS NULL',
+        whereArgs: [malade.id],
+      );
+      final total =
+          rows.fold<double>(0, (sum, r) => sum + (r['montant'] as num).toDouble());
+      droit = DroitProgress(montantAttendu: montantDroit, total: total);
+    }
+
+    return MaladeFinancementInfo(loyer: loyer, droit: droit);
+  }
+
+  /// Enregistre un versement de loyer pour [moisConcerne] (`"YYYY-MM"`),
+  /// toujours obligatoire. Reste possible après la sortie, pour régulariser
+  /// un mois resté impayé pendant le séjour : seule la contrainte que
+  /// [moisConcerne] tombe dans le séjour s'applique.
+  Future<void> recordLoyer({
+    required Malade malade,
+    required double montant,
+    required String moisConcerne,
+    DateTime? date,
+  }) async {
+    if (montant <= 0) throw const ScanException(Mg.financementMontantInvalid);
+    final d = dayString(date ?? _clock());
+    if (d.compareTo(today()) > 0) throw const ScanException(Mg.adidyDateFuture);
+    final bounds = monthsBetween(malade.dateEntree, malade.dateSortie ?? today());
+    if (!bounds.contains(moisConcerne)) {
+      throw const ScanException(Mg.entreeMonthOutOfRange);
+    }
+    await db.insertLocal('entree_financiere', {
+      'id_malade': malade.id,
+      'mois_concerne': moisConcerne,
+      'montant': montant,
+      'date': d,
+    });
+  }
+
+  /// Enregistre un versement de droit d'admission (une fois, pas de mois).
+  Future<void> recordDroitAdmission({
+    required Malade malade,
+    required double montant,
+    DateTime? date,
+  }) async {
+    if (montant <= 0) throw const ScanException(Mg.financementMontantInvalid);
+    final d = dayString(date ?? _clock());
+    if (d.compareTo(today()) > 0) throw const ScanException(Mg.adidyDateFuture);
+    await db.insertLocal('entree_financiere', {
+      'id_malade': malade.id,
+      'mois_concerne': null,
+      'montant': montant,
+      'date': d,
+    });
+  }
+
+  /// Enregistre une rentrée libre (don, cotisation...), pas liée à un
+  /// malade. [nom] (qui) et [motif] (pourquoi) sont tous deux facultatifs.
+  Future<void> recordFidirana({
+    required double montant,
+    String? nom,
+    String? motif,
+    DateTime? date,
+  }) async {
+    if (montant <= 0) throw const ScanException(Mg.financementMontantInvalid);
+    final d = dayString(date ?? _clock());
+    if (d.compareTo(today()) > 0) throw const ScanException(Mg.adidyDateFuture);
+    await db.insertLocal('entree_financiere', {
+      'id_malade': null,
+      'mois_concerne': null,
+      'nom': _clean(nom),
+      'motif': _clean(motif),
+      'montant': montant,
+      'date': d,
+    });
+  }
+
+  /// Rentrées libres, les plus récentes d'abord.
+  Future<List<Map<String, Object?>>> listFidirana() async {
+    final database = await db.database;
+    return database.query(
+      'entree_financiere',
+      where: 'id_malade IS NULL',
+      orderBy: 'date DESC, id_entree DESC',
+    );
+  }
+}

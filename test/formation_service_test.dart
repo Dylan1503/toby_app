@@ -23,6 +23,7 @@ void main() {
         'num_carte': '1/100',
         'nom': 'Rakoto',
         'prenom': 'Jean',
+        'nom_fiangonana': 'Ilafy',
         'verrouiller': 1,
       },
       {
@@ -114,11 +115,15 @@ void main() {
 
       expect(r.alreadyRecorded, isFalse);
       expect(r.fullName, 'Rakoto Jean');
+      expect(r.nomFiangonana, 'Ilafy');
       final row =
           (await (await db.database).query('presence_formation')).single;
       expect(row['date'], '2026-09-26');
       expect(row['is_synced'], 0);
       expect((row['uuid'] as String).length, 36);
+
+      final attendance = await service.attendance(f);
+      expect(attendance.single['nom_fiangonana'], 'Ilafy');
     });
 
     test('même mpiandry, même formation, même jour : pas de doublon',
@@ -165,16 +170,20 @@ void main() {
       expect(await service.attendance(f), isEmpty);
     });
 
-    test('mpiandry inconnu ou non verrouillé : refusé', () async {
+    test('mpiandry inconnu : refusé', () async {
       final f = await threeDays();
       await expectLater(
         service.registerPresence(f, '9/999'),
         throwsA(isA<ScanException>()
             .having((e) => e.message, 'message', Mg.mpiandryUnknown)),
       );
-      await expectLater(
-          service.registerPresence(f, '1/102'), throwsA(isA<ScanException>()));
       expect(await service.attendance(f), isEmpty);
+    });
+
+    test('mpiandry non verrouillé : scannable quand même', () async {
+      final f = await threeDays();
+      await service.registerPresence(f, '1/102');
+      expect(await service.attendance(f), hasLength(1));
     });
 
     test('la contrainte UNIQUE protège aussi en dernier recours', () async {
@@ -211,5 +220,87 @@ void main() {
   test('display et dayString', () {
     expect(FormationService.display('2026-09-05'), '05/09/2026');
     expect(FormationService.dayString(DateTime(2026, 1, 2)), '2026-01-02');
+  });
+
+  group('modification', () {
+    Future<Formation> future() => service.create(
+          titre: 'À venir',
+          debut: DateTime(2026, 10, 1),
+          fin: DateTime(2026, 10, 3),
+        );
+
+    test('canEdit : vrai tant que la formation n\'a pas commencé', () async {
+      final f = await future();
+      expect(service.canEdit(f), isTrue);
+      expect(service.canEdit(await threeDays()), isFalse); // commence déjà
+    });
+
+    test('modifie titre et dates avant le début', () async {
+      final f = await future();
+      final updated = await service.update(
+        id: f.id,
+        titre: 'Nouveau titre',
+        debut: DateTime(2026, 10, 2),
+        fin: DateTime(2026, 10, 4),
+      );
+      expect(updated.titre, 'Nouveau titre');
+      expect(updated.dateDebut, '2026-10-02');
+      expect(updated.dateFin, '2026-10-04');
+    });
+
+    test('titre vide ou fin avant début : refusé', () async {
+      final f = await future();
+      await expectLater(
+        service.update(id: f.id, titre: '  ', debut: now, fin: now),
+        throwsA(isA<ScanException>()),
+      );
+      await expectLater(
+        service.update(
+          id: f.id,
+          titre: 'X',
+          debut: DateTime(2026, 10, 5),
+          fin: DateTime(2026, 10, 1),
+        ),
+        throwsA(isA<ScanException>()),
+      );
+    });
+
+    test('une formation déjà commencée ne peut plus être modifiée', () async {
+      final f = await threeDays(); // débute le 25, nous sommes le 26
+      await expectLater(
+        service.update(
+          id: f.id,
+          titre: 'Trop tard',
+          debut: DateTime(2026, 10, 1),
+          fin: DateTime(2026, 10, 1),
+        ),
+        throwsA(isA<ScanException>()),
+      );
+    });
+
+    test('une ligne déjà synchronisée est remise à envoyer', () async {
+      final f = await future();
+      final row = (await (await db.database).query('formation')).single;
+      await db.markSynced('formation', [row['uuid'] as String]);
+      expect(await db.unsynced('formation'), isEmpty);
+
+      await service.update(
+        id: f.id,
+        titre: 'Nouveau titre',
+        debut: DateTime(2026, 10, 2),
+        fin: DateTime(2026, 10, 2),
+      );
+      expect(await db.unsynced('formation'), hasLength(1));
+    });
+
+    test('find retrouve une formation par id, avec son nombre de présences',
+        () async {
+      final f = await threeDays();
+      await service.registerPresence(f, '1/100');
+      final found = await service.find(f.id);
+      expect(found?.titre, 'Formation des mpiandry');
+      expect(found?.presenceCount, 1);
+      expect(await service.find(9999), isNull);
+    });
   });
 }

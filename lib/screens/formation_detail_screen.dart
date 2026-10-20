@@ -6,6 +6,7 @@ import '../services/formation_service.dart';
 import '../widgets/big_button.dart';
 import '../widgets/empty_message.dart';
 import '../widgets/app_title.dart';
+import 'formation_form_screen.dart';
 import 'formation_scan.dart';
 import 'scan_screen.dart';
 
@@ -25,17 +26,18 @@ class FormationDetailScreen extends StatefulWidget {
 }
 
 class _FormationDetailScreenState extends State<FormationDetailScreen> {
+  late Formation _formation = widget.formation;
   late Future<List<Map<String, Object?>>> _attendance = _load();
 
   Future<List<Map<String, Object?>>> _load() =>
-      widget.services.formation.attendance(widget.formation);
+      widget.services.formation.attendance(_formation);
 
   Future<void> _scan() async {
     final service = widget.services.formation;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ScanScreen(
-        title: widget.formation.titre,
-        onCode: formationScanHandler(service, widget.formation),
+        title: _formation.titre,
+        onCode: formationScanHandler(service, _formation),
       ),
     ));
     if (!mounted) return;
@@ -44,10 +46,25 @@ class _FormationDetailScreenState extends State<FormationDetailScreen> {
     });
   }
 
+  Future<void> _edit() async {
+    final service = widget.services.formation;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => FormationFormScreen(service: service, existing: _formation),
+    ));
+    if (!mounted) return;
+    final updated = await service.find(_formation.id);
+    if (!mounted || updated == null) return;
+    setState(() {
+      _formation = updated;
+      _attendance = _load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final f = widget.formation;
-    final ongoing = f.isOngoingOn(widget.services.formation.today());
+    final f = _formation;
+    final service = widget.services.formation;
+    final ongoing = f.isOngoingOn(service.today());
     final days = f.dateDebut == f.dateFin
         ? Mg.onDay(FormationService.display(f.dateDebut))
         : Mg.fromTo(
@@ -56,7 +73,17 @@ class _FormationDetailScreenState extends State<FormationDetailScreen> {
           );
 
     return Scaffold(
-      appBar: AppBar(title: AppTitle(f.titre)),
+      appBar: AppBar(
+        title: AppTitle(f.titre),
+        actions: [
+          if (service.canEdit(f))
+            IconButton(
+              tooltip: Mg.edit,
+              icon: const Icon(Icons.edit),
+              onPressed: _edit,
+            ),
+        ],
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -76,7 +103,6 @@ class _FormationDetailScreenState extends State<FormationDetailScreen> {
                 const SizedBox(height: 12),
                 BigButton(
                   label: Mg.scanAttendance,
-                  icon: Icons.qr_code_scanner,
                   onPressed: ongoing ? _scan : null,
                 ),
                 if (!ongoing)
@@ -127,9 +153,14 @@ class _FormationDetailScreenState extends State<FormationDetailScreen> {
         ),
       ));
       for (final r in entry.value) {
+        final nomFiangonana = (r['nom_fiangonana'] as String?) ?? '';
         widgets.add(ListTile(
           title: Text('${r['nom'] ?? ''} ${r['prenom'] ?? ''}'.trim()),
-          subtitle: Text(Mg.card('${r['num_carte']}')),
+          subtitle: Text(
+            nomFiangonana.isEmpty
+                ? Mg.card('${r['num_carte']}')
+                : '${Mg.card('${r['num_carte']}')} · $nomFiangonana',
+          ),
         ));
       }
     }

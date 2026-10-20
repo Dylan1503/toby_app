@@ -192,6 +192,107 @@ void main() {
     expect(settings.referenceReady, isTrue);
   });
 
+  group('actualisation incrémentale', () {
+    List<Map<String, Object?>> mpiandryWithDates(
+      int n, {
+      int startId = 1,
+      required String updatedAt,
+    }) =>
+        List.generate(
+          n,
+          (i) => {
+            'id_mpiandry': startId + i,
+            'num_carte': '1/${100 + startId + i}',
+            'nom': 'Nom${startId + i}',
+            'prenom': 'P',
+            'num_sinoda': 1,
+            'verrouiller': 1,
+            'updated_at': updatedAt,
+          },
+        );
+
+    test('premier appel (jamais actualisé) : prend tout, pose le repère',
+        () async {
+      final rows = mpiandryWithDates(3, updatedAt: '2026-09-26 10:00:00');
+      final fia = fiangonanaRows(2);
+      http.Response handler(http.Request req) {
+        if (req.url.path.endsWith('/mpiandry')) {
+          return page(req, rows, 'id_mpiandry');
+        }
+        return page(req, fia, 'id_fiangonana');
+      }
+
+      final service = serviceFor(handler);
+      final result = await service.refreshReference();
+
+      expect(result.counts['mpiandry'], 3);
+      expect(result.counts['fiangonana'], 2);
+      expect(await db.count('mpiandry'), 3);
+      expect(settings.lastRefreshAt('mpiandry'), '2026-09-26 10:00:00');
+    });
+
+    test('deuxième appel : ne renvoie que ce qui est modifié depuis, sans rien perdre si rien n\'a changé',
+        () async {
+      final first = mpiandryWithDates(2, updatedAt: '2026-09-26 10:00:00');
+      final service = serviceFor((req) {
+        if (req.url.path.endsWith('/mpiandry')) {
+          return page(req, first, 'id_mpiandry');
+        }
+        return page(req, <Map<String, Object?>>[], 'id_fiangonana');
+      });
+      await service.refreshReference();
+      expect(settings.lastRefreshAt('mpiandry'), '2026-09-26 10:00:00');
+
+      // Rien de nouveau : le serveur ne renvoie rien pour ce `since`.
+      final sinceSeen = <String?>[];
+      final again = await serviceFor((req) {
+        if (req.url.path.endsWith('/mpiandry')) {
+          sinceSeen.add(req.url.queryParameters['since']);
+        }
+        return jsonOk({'data': [], 'next_after_id': null});
+      }).refreshReference();
+
+      expect(sinceSeen, ['2026-09-26 10:00:00']);
+
+      expect(again.total, 0);
+      // Le repère ne bouge pas quand rien n'est reçu.
+      expect(settings.lastRefreshAt('mpiandry'), '2026-09-26 10:00:00');
+    });
+
+    test('un mpiandry modifié avec un id déjà connu est quand même repris',
+        () async {
+      // Contrairement au téléchargement initial (after_id), l'actualisation
+      // repart toujours de 0 : un id déjà téléchargé mais modifié doit
+      // pouvoir revenir, filtré seulement par `since`.
+      final modified = [
+        {
+          'id_mpiandry': 1,
+          'num_carte': '1/999',
+          'nom': 'NomCorrige',
+          'num_sinoda': 1,
+          'verrouiller': 1,
+          'updated_at': '2026-10-05 09:00:00',
+        },
+      ];
+      await db.upsertMpiandry(mpiandryWithDates(1, updatedAt: '2026-09-26 10:00:00'));
+      await settings.setLastRefreshAt('mpiandry', '2026-09-26 10:00:00');
+
+      final result = await serviceFor((req) {
+        if (req.url.path.endsWith('/mpiandry')) {
+          expect(req.url.queryParameters['after_id'], '0');
+          return page(req, modified, 'id_mpiandry');
+        }
+        return jsonOk({'data': [], 'next_after_id': null});
+      }).refreshReference();
+
+      expect(result.counts['mpiandry'], 1);
+      final database = await db.database;
+      final row = (await database.query('mpiandry', where: 'id_mpiandry = 1')).single;
+      expect(row['num_carte'], '1/999');
+      expect(settings.lastRefreshAt('mpiandry'), '2026-10-05 09:00:00');
+    });
+  });
+
   test('rejouer un upsert ne casse pas les lignes qui référencent un mpiandry',
       () async {
     await db.upsertMpiandry(mpiandryRows(3));

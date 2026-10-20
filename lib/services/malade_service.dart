@@ -124,6 +124,62 @@ class MaladeService {
     return (await find(id))!;
   }
 
+  /// Modifie un malade encore présent. Verrouillé dès que la date de sortie
+  /// est posée : un malade sorti ne doit plus changer. Remet la ligne à
+  /// envoyer, même si elle avait déjà été synchronisée.
+  Future<Malade> update({
+    required int id,
+    required String nom,
+    required DateTime dateEntree,
+    int? age,
+    String? adresse,
+    String? sexe,
+    String? situationFamiliale,
+    int? nombreEnfants,
+    String? profession,
+    String? nomFiangonana,
+    bool mpandray = false,
+    bool efaNanaovanaAsa = false,
+    String? dinikaFandraisana,
+  }) async {
+    final name = nom.trim();
+    if (name.isEmpty) throw const ScanException(Mg.sickNameRequired);
+    if (age != null && (age < 0 || age > 120)) {
+      throw const ScanException(Mg.ageInvalid);
+    }
+    if (nombreEnfants != null && (nombreEnfants < 0 || nombreEnfants > 30)) {
+      throw const ScanException(Mg.childrenInvalid);
+    }
+    final entree = dayString(dateEntree);
+    if (entree.compareTo(today()) > 0) {
+      throw const ScanException(Mg.arrivalFuture);
+    }
+
+    final database = await db.database;
+    final changed = await database.update(
+      'malade',
+      {
+        'nom': name,
+        'age': age,
+        'adresse': _clean(adresse),
+        'sexe': _clean(sexe),
+        'situation_familiale': _clean(situationFamiliale),
+        'nombre_enfants': nombreEnfants,
+        'profession': _clean(profession),
+        'nom_fiangonana': _clean(nomFiangonana),
+        'mpandray': mpandray ? 1 : 0,
+        'efa_nanaovana_asa': efaNanaovanaAsa ? 1 : 0,
+        'dinika_fandraisana': _clean(dinikaFandraisana),
+        'date_entree': entree,
+        'is_synced': 0,
+      },
+      where: 'id_malade = ? AND date_sortie IS NULL',
+      whereArgs: [id],
+    );
+    if (changed == 0) throw const ScanException(Mg.sickLocked);
+    return (await find(id))!;
+  }
+
   Future<Malade?> find(int id) async {
     final database = await db.database;
     final rows = await database.query(

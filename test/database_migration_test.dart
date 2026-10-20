@@ -37,4 +37,240 @@ void main() {
 
     await database.close();
   });
+
+  // v3 : adidy_mpiandry/adidy_fiangonana (jamais utilisées) remplacées par
+  // type_adidy/adidy_versement ; un téléphone déjà en v2 doit recevoir les
+  // nouvelles tables sans réinstaller, même s'il avait déjà des lignes dans
+  // les anciennes tables (recréées, aucune perte réelle puisque jamais câblées).
+  test('un téléphone déjà en v2 reçoit type_adidy/adidy_versement à la mise à jour',
+      () async {
+    final path = inMemoryDatabasePath;
+
+    final old = await openDatabase(
+      path,
+      version: 2,
+      onCreate: (db, _) async {
+        await db.execute('CREATE TABLE malade (id_malade INTEGER PRIMARY KEY)');
+        await db.execute('''
+          CREATE TABLE adidy_mpiandry (
+            id_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            id_mpiandry INTEGER NOT NULL,
+            type TEXT NOT NULL,
+            periode_mois TEXT NOT NULL,
+            statut INTEGER NOT NULL DEFAULT 0,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+      },
+    );
+    await old.close();
+
+    final db = DatabaseHelper(path: path);
+    final database = await db.database;
+
+    expect(await database.query('type_adidy'), isEmpty);
+    expect(await database.query('adidy_versement'), isEmpty);
+    expect(await database.query('entree_financiere'), isEmpty);
+    // L'ancienne table a bien été remplacée (nouvelle structure, sans id_adidy).
+    final cols = await database.rawQuery("PRAGMA table_info(adidy_mpiandry)");
+    expect(cols, isEmpty); // la table n'existe plus du tout
+
+    await database.close();
+  });
+
+  // v4 : adidy_versement.mois_concerne (mois couvert par le versement, pour
+  // les types mensuels) ajoutée par ALTER TABLE sur une base déjà en v3.
+  test('un téléphone déjà en v3 reçoit adidy_versement.mois_concerne à la mise à jour',
+      () async {
+    final path = inMemoryDatabasePath;
+
+    final old = await openDatabase(
+      path,
+      version: 3,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE type_adidy (
+            id_type_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE
+          )''');
+        await db.execute('''
+          CREATE TABLE adidy_versement (
+            id_versement INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            id_type_adidy INTEGER NOT NULL,
+            montant REAL NOT NULL,
+            date TEXT NOT NULL,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+      },
+    );
+    await old.close();
+
+    final db = DatabaseHelper(path: path);
+    final database = await db.database;
+
+    final cols = await database.rawQuery("PRAGMA table_info(adidy_versement)");
+    expect(cols.map((c) => c['name']), contains('mois_concerne'));
+    // v3 → v5 en un bond : les deux ALTER (mois_concerne et cible_repetee)
+    // doivent s'appliquer sans se marcher dessus.
+    final typeCols = await database.rawQuery("PRAGMA table_info(type_adidy)");
+    expect(typeCols.map((c) => c['name']), contains('cible_repetee'));
+
+    await database.close();
+  });
+
+  // v5 : type_adidy.cible_repetee (un type mensuel peut viser une cible qui
+  // se répète chaque mois, ex. 1 akoho/mois, plutôt qu'une somme annuelle
+  // cumulée) ajoutée par ALTER TABLE sur une base déjà en v4.
+  test('un téléphone déjà en v4 reçoit type_adidy.cible_repetee à la mise à jour',
+      () async {
+    final path = inMemoryDatabasePath;
+
+    final old = await openDatabase(
+      path,
+      version: 4,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE type_adidy (
+            id_type_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE
+          )''');
+        await db.execute('''
+          CREATE TABLE adidy_versement (
+            id_versement INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            id_type_adidy INTEGER NOT NULL,
+            montant REAL NOT NULL,
+            date TEXT NOT NULL,
+            mois_concerne TEXT,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+      },
+    );
+    await old.close();
+
+    final db = DatabaseHelper(path: path);
+    final database = await db.database;
+
+    final cols = await database.rawQuery("PRAGMA table_info(type_adidy)");
+    expect(cols.map((c) => c['name']), contains('cible_repetee'));
+
+    await database.close();
+  });
+
+  // v7 : Financement simplifié — plus de type_entree (table supprimée),
+  // entree_financiere recréée avec nom/motif à la place de id_type_entree,
+  // financement_config (nouvelle, une fiche par Toby) remplace les types
+  // liés à un malade par deux montants fixes et facultatifs.
+  test('un téléphone déjà en v5 reçoit le Financement à la mise à jour',
+      () async {
+    final path = inMemoryDatabasePath;
+
+    final old = await openDatabase(
+      path,
+      version: 5,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE malade (
+            id_malade INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE
+          )''');
+        await db.execute('''
+          CREATE TABLE entree_financiere (
+            id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            montant REAL NOT NULL,
+            date TEXT NOT NULL,
+            source TEXT,
+            id_versement INTEGER,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+      },
+    );
+    await old.close();
+
+    final db = DatabaseHelper(path: path);
+    final database = await db.database;
+
+    final typeCols =
+        (await database.rawQuery("PRAGMA table_info(type_entree)")).toList();
+    expect(typeCols, isEmpty); // la table n'existe plus du tout
+
+    final entreeCols =
+        (await database.rawQuery("PRAGMA table_info(entree_financiere)"))
+            .map((c) => c['name']);
+    expect(entreeCols, containsAll(['id_malade', 'mois_concerne', 'nom', 'motif']));
+    expect(entreeCols, isNot(contains('id_versement')));
+    expect(entreeCols, isNot(contains('id_type_entree')));
+
+    final configCols =
+        (await database.rawQuery("PRAGMA table_info(financement_config)"))
+            .map((c) => c['name']);
+    expect(
+      configCols,
+      containsAll(['montant_loyer_mensuel', 'montant_droit_admission']),
+    );
+
+    await database.close();
+  });
+
+  // Reproduit un bug réel trouvé sur le téléphone de test le 2026-10-07 :
+  // un téléphone réellement passé par v6 a, contrairement au cas v5 ci-dessus,
+  // une vraie table entree_financiere avec `id_type_entree INTEGER NOT NULL
+  // REFERENCES type_entree(...)`. PRAGMA foreign_keys = ON (activé par
+  // DatabaseHelper) refusait alors `DROP TABLE type_entree` tant que la
+  // table enfant (entree_financiere) n'était pas supprimée en premier.
+  test('un téléphone déjà en v6 (avec la contrainte FK réelle) migre sans erreur',
+      () async {
+    final path = inMemoryDatabasePath;
+
+    final old = await openDatabase(
+      path,
+      version: 6,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE malade (
+            id_malade INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE
+          )''');
+        await db.execute('''
+          CREATE TABLE type_entree (
+            id_type_entree INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            nom TEXT NOT NULL,
+            montant REAL,
+            lien TEXT NOT NULL,
+            actif INTEGER NOT NULL DEFAULT 1,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+        await db.execute('''
+          CREATE TABLE entree_financiere (
+            id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            id_type_entree INTEGER NOT NULL REFERENCES type_entree(id_type_entree),
+            id_malade INTEGER REFERENCES malade(id_malade),
+            mois_concerne TEXT,
+            montant REAL NOT NULL,
+            date TEXT NOT NULL,
+            source TEXT,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+      },
+    );
+    await old.close();
+
+    final db = DatabaseHelper(path: path);
+    final database = await db.database; // ne doit pas lever d'exception
+
+    expect(
+      (await database.rawQuery("PRAGMA table_info(type_entree)")).toList(),
+      isEmpty,
+    );
+    final entreeCols =
+        (await database.rawQuery("PRAGMA table_info(entree_financiere)"))
+            .map((c) => c['name']);
+    expect(entreeCols, isNot(contains('id_type_entree')));
+
+    await database.close();
+  });
 }

@@ -41,4 +41,10 @@ class SettingsStore {
   bool isTableDone(String table) => _prefs.getBool('done_$table') ?? false;
   Future<void> setTableDone(String table) =>
       _prefs.setBool('done_$table', true);
+
+  /// Plus grand `updated_at` (serveur) vu pour cette table lors du dernier
+  /// téléchargement ou de la dernière actualisation ; null si jamais fait.
+  String? lastRefreshAt(String table) => _prefs.getString('last_refresh_$table');
+  Future<void> setLastRefreshAt(String table, String value) =>
+      _prefs.setString('last_refresh_$table', value);
 }

@@ -123,7 +123,6 @@ class _TantaraScreenState extends State<TantaraScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    trailing: const Icon(Icons.calendar_month, size: 32),
                     onTap: _pickNiorenana,
                   ),
                 ),

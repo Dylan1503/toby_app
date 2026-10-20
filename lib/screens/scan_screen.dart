@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../l10n/mg.dart';
 import '../services/presence_service.dart';
 import '../utils/qr_parser.dart';
+import '../widgets/appbar_text_action.dart';
 import '../widgets/big_button.dart';
 import '../widgets/app_title.dart';
 
@@ -139,17 +140,11 @@ class _ScanScreenState extends State<ScanScreen> {
     return Scaffold(
       appBar: AppBar(
         title: AppTitle(widget.title),
+        // La saisie manuelle a son propre bouton, bien visible, sous la
+        // caméra (voir plus bas) ; seule la lampe torche reste ici, faute
+        // d'autre contrôle pour elle.
         actions: [
-          IconButton(
-            tooltip: Mg.typeNumber,
-            icon: const Icon(Icons.keyboard),
-            onPressed: _manualEntry,
-          ),
-          IconButton(
-            tooltip: Mg.torch,
-            icon: const Icon(Icons.flashlight_on),
-            onPressed: _controller.toggleTorch,
-          ),
+          AppBarTextAction(label: Mg.torch, onPressed: _controller.toggleTorch),
         ],
       ),
       body: Column(
@@ -207,7 +202,6 @@ class _ScanScreenState extends State<ScanScreen> {
                     const SizedBox(height: 12),
                     BigButton(
                       label: Mg.typeNumber,
-                      icon: Icons.keyboard,
                       filled: false,
                       onPressed: _manualEntry,
                     ),

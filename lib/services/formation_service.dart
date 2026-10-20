@@ -38,12 +38,14 @@ class FormationPresence {
   const FormationPresence({
     required this.id,
     required this.fullName,
+    required this.nomFiangonana,
     required this.alreadyRecorded,
   });
 
   /// Identifiant de la présence créée ; null si elle existait déjà.
   final int? id;
   final String fullName;
+  final String nomFiangonana;
   final bool alreadyRecorded;
 }
 
@@ -84,6 +86,48 @@ class FormationService {
     return Formation(id: id, titre: t, dateDebut: d, dateFin: f);
   }
 
+  Future<Formation?> find(int id) async {
+    final database = await db.database;
+    final rows = await database.rawQuery('''
+      SELECT f.*,
+        (SELECT COUNT(*) FROM presence_formation p
+          WHERE p.id_formation = f.id_formation) AS nb
+      FROM formation f WHERE f.id_formation = ?
+      LIMIT 1
+    ''', [id]);
+    return rows.isEmpty ? null : Formation.fromRow(rows.first);
+  }
+
+  /// Modifiable tant qu'elle n'a pas encore commencé.
+  bool canEdit(Formation f) => f.dateDebut.compareTo(today()) > 0;
+
+  /// Modifie une formation pas encore commencée. Remet la ligne à envoyer,
+  /// même si elle avait déjà été synchronisée.
+  Future<Formation> update({
+    required int id,
+    required String titre,
+    required DateTime debut,
+    required DateTime fin,
+  }) async {
+    final t = titre.trim();
+    if (t.isEmpty) throw const ScanException(Mg.trainingTitleRequired);
+    final d = dayString(debut);
+    final f = dayString(fin);
+    if (f.compareTo(d) < 0) {
+      throw const ScanException(Mg.endBeforeStart);
+    }
+
+    final database = await db.database;
+    final changed = await database.update(
+      'formation',
+      {'titre': t, 'date_debut': d, 'date_fin': f, 'is_synced': 0},
+      where: 'id_formation = ? AND date_debut > ?',
+      whereArgs: [id, today()],
+    );
+    if (changed == 0) throw const ScanException(Mg.trainingLocked);
+    return (await find(id))!;
+  }
+
   /// Les plus récentes d'abord, avec le nombre total de présences.
   Future<List<Formation>> list() async {
     final database = await db.database;
@@ -110,6 +154,7 @@ class FormationService {
     }
     final m = await findCardHolder(db, numCarte);
     final name = '${m['nom'] ?? ''} ${m['prenom'] ?? ''}'.trim();
+    final nomFiangonana = (m['nom_fiangonana'] as String?) ?? '';
 
     final database = await db.database;
     return database.transaction((txn) async {
@@ -121,7 +166,12 @@ class FormationService {
         limit: 1,
       );
       if (exists.isNotEmpty) {
-        return FormationPresence(id: null, fullName: name, alreadyRecorded: true);
+        return FormationPresence(
+          id: null,
+          fullName: name,
+          nomFiangonana: nomFiangonana,
+          alreadyRecorded: true,
+        );
       }
       final id = await txn.insert('presence_formation', {
         'uuid': newUuid(),
@@ -130,7 +180,12 @@ class FormationService {
         'date': day,
         'is_synced': 0,
       });
-      return FormationPresence(id: id, fullName: name, alreadyRecorded: false);
+      return FormationPresence(
+        id: id,
+        fullName: name,
+        nomFiangonana: nomFiangonana,
+        alreadyRecorded: false,
+      );
     });
   }
 
@@ -148,7 +203,8 @@ class FormationService {
   Future<List<Map<String, Object?>>> attendance(Formation formation) async {
     final database = await db.database;
     return database.rawQuery('''
-      SELECT p.id_presence, p.date, m.nom, m.prenom, m.num_carte
+      SELECT p.id_presence, p.date, m.nom, m.prenom, m.num_carte,
+             m.nom_fiangonana
       FROM presence_formation p
       JOIN mpiandry m ON m.id_mpiandry = p.id_mpiandry
       WHERE p.id_formation = ?

@@ -81,7 +81,6 @@ class _DirigeantDetailScreenState extends State<DirigeantDetailScreen> {
                           child: d.enCours
                               ? BigButton(
                                   label: Mg.closeMandate,
-                                  icon: Icons.event_busy,
                                   onPressed: () => _cloturer(d),
                                 )
                               : Container(

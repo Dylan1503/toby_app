@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../l10n/mg.dart';
 import '../services/api_client.dart';
+import '../services/restore_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/app_title.dart';
 import '../widgets/big_button.dart';
 import '../widgets/empty_message.dart';
 
 /// Envoi manuel des données saisies vers le serveur, avec l'historique des
-/// tentatives (date, statut, nombre d'essais).
+/// tentatives (date, statut, nombre d'essais), et la restauration — pour
+/// un téléphone neuf — de ce que ce Toby a déjà envoyé.
 class SyncScreen extends StatefulWidget {
-  const SyncScreen({super.key, required this.service});
+  const SyncScreen({super.key, required this.service, required this.restore});
 
   final SyncService service;
+  final RestoreService restore;
 
   @override
   State<SyncScreen> createState() => _SyncScreenState();
@@ -22,7 +25,11 @@ class _SyncScreenState extends State<SyncScreen> {
   late Future<int> _pending = widget.service.countPending();
   late Future<List<Map<String, Object?>>> _history = widget.service.history();
   bool _sending = false;
+  bool _restoring = false;
   String? _error;
+  // Alefa et Restaurer peuvent chacun échouer : on retient laquelle des deux
+  // actions relancer avec « Andramo indray », pas toujours Alefa.
+  VoidCallback? _retry;
 
   void _reload() {
     setState(() {
@@ -35,6 +42,7 @@ class _SyncScreenState extends State<SyncScreen> {
     setState(() {
       _sending = true;
       _error = null;
+      _retry = null;
     });
     try {
       final sent = await widget.service.push();
@@ -47,13 +55,71 @@ class _SyncScreenState extends State<SyncScreen> {
           duration: const Duration(seconds: 5),
         ));
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      setState(() {
+        _error = e.message;
+        _retry = _send;
+      });
       _reload();
     } catch (e) {
-      setState(() => _error = Mg.unexpected(e));
+      setState(() {
+        _error = Mg.unexpected(e);
+        _retry = _send;
+      });
       _reload();
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _confirmRestore() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(Mg.restoreConfirmTitle),
+        content: const Text(Mg.restoreConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text(Mg.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text(Mg.ok),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) _restore();
+  }
+
+  Future<void> _restore() async {
+    setState(() {
+      _restoring = true;
+      _error = null;
+      _retry = null;
+    });
+    try {
+      final restored = await widget.restore.restore();
+      if (!mounted) return;
+      _reload();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(Mg.restoreSuccess(restored)),
+          duration: const Duration(seconds: 5),
+        ));
+    } on ApiException catch (e) {
+      setState(() {
+        _error = e.message;
+        _retry = _restore;
+      });
+    } catch (e) {
+      setState(() {
+        _error = Mg.unexpected(e);
+        _retry = _restore;
+      });
+    } finally {
+      if (mounted) setState(() => _restoring = false);
     }
   }
 
@@ -133,11 +199,23 @@ class _SyncScreenState extends State<SyncScreen> {
                     const SizedBox(height: 12),
                     BigButton(
                       label: Mg.retry,
-                      icon: Icons.refresh,
                       filled: false,
-                      onPressed: _send,
+                      onPressed: _retry,
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  if (_restoring)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: LinearProgressIndicator(minHeight: 8),
+                    )
+                  else
+                    BigButton(
+                      label: Mg.restoreButton,
+                      icon: Icons.cloud_download,
+                      filled: false,
+                      onPressed: _sending ? null : _confirmRestore,
+                    ),
                 ],
               );
             },

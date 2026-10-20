@@ -12,31 +12,40 @@ import '../widgets/app_title.dart';
 const _sexes = ['Homme', 'Femme'];
 const _situations = ['Célibataire', 'Marié(e)', 'Divorcé(e)', 'Veuf(ve)'];
 
-/// Enregistrement d'un malade à son arrivée. Seuls le nom et la date
-/// d'arrivée sont obligatoires : les autres informations peuvent manquer.
+/// Enregistrement d'un malade à son arrivée, ou modification d'un malade
+/// encore présent ([existing] non null). Seuls le nom et la date d'arrivée
+/// sont obligatoires : les autres informations peuvent manquer.
 class MaladeFormScreen extends StatefulWidget {
-  const MaladeFormScreen({super.key, required this.service});
+  const MaladeFormScreen({super.key, required this.service, this.existing});
 
   final MaladeService service;
+  final Malade? existing;
 
   @override
   State<MaladeFormScreen> createState() => _MaladeFormScreenState();
 }
 
 class _MaladeFormScreenState extends State<MaladeFormScreen> {
-  final _nom = TextEditingController();
-  final _age = TextEditingController();
-  final _adresse = TextEditingController();
-  final _enfants = TextEditingController();
-  final _profession = TextEditingController();
-  final _eglise = TextEditingController();
-  final _dinika = TextEditingController();
+  late final _nom = TextEditingController(text: widget.existing?.nom);
+  late final _age =
+      TextEditingController(text: widget.existing?.age?.toString());
+  late final _adresse = TextEditingController(text: widget.existing?.adresse);
+  late final _enfants = TextEditingController(
+      text: widget.existing?.nombreEnfants?.toString());
+  late final _profession =
+      TextEditingController(text: widget.existing?.profession);
+  late final _eglise =
+      TextEditingController(text: widget.existing?.nomFiangonana);
+  late final _dinika =
+      TextEditingController(text: widget.existing?.dinikaFandraisana);
 
-  String? _sexe;
-  String? _situation;
-  bool _mpandray = false;
-  bool _efaNanaovanaAsa = false;
-  DateTime _entree = () {
+  late String? _sexe = widget.existing?.sexe;
+  late String? _situation = widget.existing?.situationFamiliale;
+  late bool _mpandray = widget.existing?.mpandray ?? false;
+  late bool _efaNanaovanaAsa = widget.existing?.efaNanaovanaAsa ?? false;
+  late DateTime _entree = () {
+    final existing = widget.existing?.dateEntree;
+    if (existing != null) return parseDay(existing)!;
     final n = DateTime.now();
     return DateTime(n.year, n.month, n.day);
   }();
@@ -77,20 +86,39 @@ class _MaladeFormScreenState extends State<MaladeFormScreen> {
       _error = null;
     });
     try {
-      await widget.service.create(
-        nom: _nom.text,
-        dateEntree: _entree,
-        age: _int(_age, Mg.ageInvalid),
-        adresse: _adresse.text,
-        sexe: _sexe,
-        situationFamiliale: _situation,
-        nombreEnfants: _int(_enfants, Mg.childrenInvalid),
-        profession: _profession.text,
-        nomFiangonana: _eglise.text,
-        mpandray: _mpandray,
-        efaNanaovanaAsa: _efaNanaovanaAsa,
-        dinikaFandraisana: _dinika.text,
-      );
+      final existing = widget.existing;
+      if (existing == null) {
+        await widget.service.create(
+          nom: _nom.text,
+          dateEntree: _entree,
+          age: _int(_age, Mg.ageInvalid),
+          adresse: _adresse.text,
+          sexe: _sexe,
+          situationFamiliale: _situation,
+          nombreEnfants: _int(_enfants, Mg.childrenInvalid),
+          profession: _profession.text,
+          nomFiangonana: _eglise.text,
+          mpandray: _mpandray,
+          efaNanaovanaAsa: _efaNanaovanaAsa,
+          dinikaFandraisana: _dinika.text,
+        );
+      } else {
+        await widget.service.update(
+          id: existing.id,
+          nom: _nom.text,
+          dateEntree: _entree,
+          age: _int(_age, Mg.ageInvalid),
+          adresse: _adresse.text,
+          sexe: _sexe,
+          situationFamiliale: _situation,
+          nombreEnfants: _int(_enfants, Mg.childrenInvalid),
+          profession: _profession.text,
+          nomFiangonana: _eglise.text,
+          mpandray: _mpandray,
+          efaNanaovanaAsa: _efaNanaovanaAsa,
+          dinikaFandraisana: _dinika.text,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop();
     } on ScanException catch (e) {
@@ -107,7 +135,9 @@ class _MaladeFormScreenState extends State<MaladeFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const AppTitle(Mg.newSick)),
+      appBar: AppBar(
+        title: AppTitle(widget.existing == null ? Mg.newSick : widget.existing!.nom),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -126,7 +156,6 @@ class _MaladeFormScreenState extends State<MaladeFormScreen> {
                 style:
                     const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
-              trailing: const Icon(Icons.calendar_month, size: 32),
               onTap: _pickEntree,
             ),
           ),

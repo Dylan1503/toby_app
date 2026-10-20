@@ -37,7 +37,6 @@ class _DirigeantsScreenState extends State<DirigeantsScreen> {
       appBar: AppBar(title: const AppTitle(Mg.leadersTitle)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _open(DirigeantFormScreen(service: widget.service)),
-        icon: const Icon(Icons.person_add, size: 30),
         label: const Text(Mg.newLeader),
       ),
       body: FutureBuilder<List<DirigeantToby>>(
@@ -93,7 +92,6 @@ class _DirigeantsScreenState extends State<DirigeantsScreen> {
                       ),
                   ],
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 30),
                 onTap: () => _open(DirigeantDetailScreen(
                   service: widget.service,
                   dirigeantId: d.id,

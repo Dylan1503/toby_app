@@ -1,20 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toby_app/l10n/mg.dart';
+import 'package:toby_app/screens/adidy_fiangonana_search.dart';
+import 'package:toby_app/screens/adidy_mpiandry_screen.dart';
+import 'package:toby_app/screens/adidy_type_detail_screen.dart';
+import 'package:toby_app/screens/adidy_type_form_screen.dart';
+import 'package:toby_app/screens/adidy_types_screen.dart';
+import 'package:toby_app/screens/bien_detail_screen.dart';
 import 'package:toby_app/screens/biens_screen.dart';
 import 'package:toby_app/screens/birao_screen.dart';
+import 'package:toby_app/screens/depense_screen.dart';
 import 'package:toby_app/screens/dirigeants_screen.dart';
+import 'package:toby_app/screens/fidirana_screen.dart';
+import 'package:toby_app/screens/financement_config_screen.dart';
+import 'package:toby_app/screens/financement_home_screen.dart';
+import 'package:toby_app/screens/formation_detail_screen.dart';
 import 'package:toby_app/screens/formations_screen.dart';
 import 'package:toby_app/screens/home_screen.dart';
+import 'package:toby_app/screens/malade_detail_screen.dart';
+import 'package:toby_app/screens/malade_financement_screen.dart';
 import 'package:toby_app/screens/malades_screen.dart';
 import 'package:toby_app/screens/presents_screen.dart';
 import 'package:toby_app/screens/tantara_screen.dart';
 import 'package:toby_app/database/database_helper.dart';
+import 'package:toby_app/services/adidy_service.dart';
 import 'package:toby_app/services/bien_service.dart';
+import 'package:toby_app/services/entree_financiere_service.dart';
+import 'package:toby_app/services/financement_config_service.dart';
+import 'package:toby_app/services/financement_summary_service.dart';
 import 'package:toby_app/services/formation_service.dart';
 import 'package:toby_app/services/malade_service.dart';
 import 'package:toby_app/services/presence_service.dart';
 import 'package:toby_app/services/tantara_service.dart';
+import 'package:toby_app/services/type_adidy_service.dart';
 
 import 'support/fakes.dart';
 
@@ -66,6 +84,7 @@ void main() {
           id: id,
           fullName: name,
           numCarte: '1/10$id',
+          nomFiangonana: '',
           entree: in_,
           sortie: out,
         );
@@ -190,6 +209,34 @@ void main() {
     expect(find.text('Rabe Paul'), findsOneWidget);
   });
 
+  testWidgets('malades : recherche par nom, combinée au filtre', (tester) async {
+    final services = await buildServices(
+      FakePresence([]),
+      malades: FakeMalades(const [
+        Malade(id: 1, nom: 'Rakoto Jean', dateEntree: '2026-09-20'),
+        Malade(id: 2, nom: 'Rabe Paul', dateEntree: '2026-09-01'),
+      ]),
+    );
+    await pumpScreen(tester, MaladesScreen(services: services));
+    expect(find.text('Rakoto Jean'), findsOneWidget);
+    expect(find.text('Rabe Paul'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.sickSearchHint),
+      'rako',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Rakoto Jean'), findsOneWidget);
+    expect(find.text('Rabe Paul'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.sickSearchHint),
+      'zzz',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.noSick), findsOneWidget);
+  });
+
   testWidgets('malades : état vide et formulaire d\'arrivée', (tester) async {
     final malades = FakeMalades([]);
     final services = await buildServices(FakePresence([]), malades: malades);
@@ -289,6 +336,9 @@ void main() {
   testWidgets('accueil : accès à Mombamomba ny Toby', (tester) async {
     final services = await buildServices(FakePresence([]));
     await pumpScreen(tester, HomeScreen(services: services));
+    // Mombamomba ny Toby est dans le menu latéral.
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(Mg.aboutToby));
     await tester.pumpAndSettle();
 
@@ -363,5 +413,636 @@ void main() {
     await tester.tap(find.text(Mg.save));
     await tester.pumpAndSettle();
     expect(dirigeant.created, ['Rakoto Jean']);
+  });
+
+  testWidgets('adidy : liste des types vide, puis création', (tester) async {
+    final typeAdidy = FakeTypeAdidy();
+    await pumpScreen(tester, AdidyTypesScreen(service: typeAdidy));
+    expect(find.text(Mg.noAdidyTypes), findsOneWidget);
+
+    await tester.tap(find.text(Mg.newAdidyType));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyTypeName),
+      'Vola',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyCible),
+      '18250',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(typeAdidy.created, ['Vola']);
+  });
+
+  testWidgets(
+      'adidy : fiche d\'un type modifiable (pas encore de versement dessus)',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 1,
+      nom: 'Vola',
+      unite: 'Ar',
+      periodicite: 'annuel',
+      cible: 18250,
+      pourMpiandry: true,
+    );
+    final typeAdidy = FakeTypeAdidy([type])..editable = true;
+    await pumpScreen(
+      tester,
+      AdidyTypeDetailScreen(service: typeAdidy, type: type),
+    );
+    expect(find.byIcon(Icons.edit), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.edit));
+    await tester.pumpAndSettle();
+    // pré-rempli avec les valeurs existantes
+    expect(find.widgetWithText(TextField, 'Vola'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyTypeName),
+      'Vola isan-taona',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+
+    expect(typeAdidy.updated, ['Vola isan-taona']);
+  });
+
+  testWidgets(
+      'adidy : fiche d\'un type verrouillé (déjà des versements dessus)',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 1,
+      nom: 'Vola',
+      periodicite: 'annuel',
+      cible: 18250,
+      pourMpiandry: true,
+    );
+    final typeAdidy = FakeTypeAdidy([type])..editable = false;
+    await pumpScreen(
+      tester,
+      AdidyTypeDetailScreen(service: typeAdidy, type: type),
+    );
+    expect(find.byIcon(Icons.edit), findsNothing);
+  });
+
+  testWidgets('adidy : esory un type depuis sa fiche (désactivation)',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 1,
+      nom: 'Vola',
+      periodicite: 'annuel',
+      cible: 18250,
+      pourMpiandry: true,
+    );
+    final typeAdidy = FakeTypeAdidy([type]);
+    await pumpScreen(
+      tester,
+      AdidyTypeDetailScreen(service: typeAdidy, type: type),
+    );
+
+    await tester.tap(find.text(Mg.adidyTypeRemove));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.adidyTypeRemoveConfirmTitle), findsOneWidget);
+
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+
+    expect(typeAdidy.deactivated, [1]);
+  });
+
+  testWidgets('adidy : taper sur un type dans la liste ouvre sa fiche',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 1,
+      nom: 'Vola',
+      periodicite: 'annuel',
+      cible: 18250,
+      pourMpiandry: true,
+    );
+    final typeAdidy = FakeTypeAdidy([type]);
+    await pumpScreen(tester, AdidyTypesScreen(service: typeAdidy));
+
+    await tester.tap(find.text('Vola'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(Mg.adidyPeriodicite), findsOneWidget);
+  });
+
+  testWidgets('adidy : progression d\'un mpiandry, versement ajouté',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 1,
+      nom: 'Vola',
+      unite: 'Ar',
+      periodicite: 'journalier',
+      cible: 18250,
+      pourMpiandry: true,
+    );
+    final adidy = FakeAdidy([const AdidyProgress(type: type, total: 150)]);
+    await pumpScreen(
+      tester,
+      AdidyMpiandryScreen(adidy: adidy, idMpiandry: 1, fullName: 'Rakoto Jean'),
+    );
+
+    expect(find.text('Rakoto Jean'), findsOneWidget);
+    expect(find.text(Mg.adidyProgress('150', '18250', 'Ar')), findsOneWidget);
+
+    await tester.tap(find.text('Vola'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, Mg.adidyAmount), '50');
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+    expect(adidy.recorded, [1]);
+  });
+
+  testWidgets(
+      'adidy : onglets Mpiandry/Fiangonana, le type créé suit l\'onglet actif',
+      (tester) async {
+    final typeAdidy = FakeTypeAdidy();
+    await pumpScreen(tester, AdidyTypesScreen(service: typeAdidy));
+    expect(find.text(Mg.noAdidyTypes), findsOneWidget);
+
+    await tester.tap(find.text(Mg.adidyForFiangonana));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.noAdidyTypesFiangonana), findsOneWidget);
+
+    await tester.tap(find.text(Mg.newAdidyType));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyTypeName),
+      'Vary',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyCible),
+      '120',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(typeAdidy.created, ['Vary']);
+    expect(typeAdidy.createdFor, [false]); // onglet Fiangonana actif
+  });
+
+  testWidgets(
+      'adidy : recherche Fiangonana puis versement mensuel avec mois choisi',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 2,
+      nom: 'Vary',
+      unite: 'kg',
+      periodicite: 'mensuel',
+      cible: 120,
+      pourMpiandry: false,
+    );
+    final adidy = FakeAdidy(
+      [const AdidyProgress(type: type, total: 10, parMois: {1: 10})],
+      [
+        {'id_fiangonana': 7, 'nom': 'FJKM Analakely', 'nom_fiangonana': null},
+      ],
+    );
+    final services = await buildServices(FakePresence([]), adidy: adidy);
+    await pumpScreen(tester, AdidyFiangonanaSearchScreen(services: services));
+    expect(find.text(Mg.adidyFiangonanaSearchEmpty), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyFiangonanaSearchHint),
+      'Analakely',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('FJKM Analakely'), findsOneWidget);
+
+    await tester.tap(find.text('FJKM Analakely'));
+    await tester.pumpAndSettle();
+
+    // le détail par mois distingue janvier (payé) des autres mois
+    expect(find.text(Mg.adidyMonthRow(Mg.months[0], 10, 'kg')), findsOneWidget);
+    expect(find.text(Mg.adidyMonthRow(Mg.months[1], 0, 'kg')), findsOneWidget);
+
+    await tester.tap(find.text('Vary'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, Mg.adidyAmount), '20');
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Mg.months[0]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+
+    expect(adidy.recorded, [2]);
+    expect(adidy.recordedMois, [1]);
+  });
+
+  testWidgets(
+      'adidy : choisir mensuel donne directement une cible répétée chaque mois',
+      (tester) async {
+    final typeAdidy = FakeTypeAdidy();
+    await pumpScreen(
+      tester,
+      AdidyTypeFormScreen(service: typeAdidy, pourMpiandry: true),
+    );
+    // journalier par défaut : cible annuelle, pas de choix à faire
+    expect(find.text(Mg.adidyCible), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Mg.periodiciteLabel('mensuel')));
+    await tester.pumpAndSettle();
+    // le champ bascule tout seul, sans interrupteur à activer
+    expect(find.text(Mg.adidyCibleMensuelle), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyTypeName),
+      'Akoho',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyCibleMensuelle),
+      '1',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+
+    expect(typeAdidy.created, ['Akoho']);
+    expect(typeAdidy.createdCibleRepetee, [true]);
+  });
+
+  testWidgets('adidy : cible répétée chaque mois, la fiche affiche X/12 mois',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 3,
+      nom: 'Akoho',
+      unite: 'akoho',
+      periodicite: 'mensuel',
+      cible: 1,
+      pourMpiandry: true,
+      cibleRepetee: true,
+    );
+    final adidy = FakeAdidy([
+      const AdidyProgress(type: type, total: 3, parMois: {1: 1, 2: 1, 3: 1}),
+    ]);
+    await pumpScreen(
+      tester,
+      AdidyMpiandryScreen(adidy: adidy, idMpiandry: 1, fullName: 'Rakoto Jean'),
+    );
+
+    expect(find.text(Mg.adidyMonthsDone(3, 12)), findsOneWidget);
+    // pas le total/cible classique quand la cible se répète chaque mois
+    expect(find.text(Mg.adidyProgress('3', '1', 'akoho')), findsNothing);
+  });
+
+  testWidgets('marary : présent, modifiable', (tester) async {
+    const present = Malade(id: 1, nom: 'Rakoto Jean', dateEntree: '2026-09-20');
+    final malades = FakeMalades([present]);
+    await pumpScreen(
+      tester,
+      MaladeDetailScreen(
+        service: malades,
+        entreeFinanciere: FakeEntreeFinanciere(),
+        maladeId: 1,
+      ),
+    );
+    expect(find.byIcon(Icons.edit), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.edit));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Rakoto Jean'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Rakoto Jean'),
+      'Rakoto Jean II',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(malades.updated, ['Rakoto Jean II']);
+  });
+
+  testWidgets('marary : sorti, plus d\'icône de modification', (tester) async {
+    const sorti = Malade(
+      id: 2,
+      nom: 'Rabe Paul',
+      dateEntree: '2026-09-01',
+      dateSortie: '2026-09-15',
+    );
+    final malades = FakeMalades([sorti]);
+    await pumpScreen(
+      tester,
+      MaladeDetailScreen(
+        service: malades,
+        entreeFinanciere: FakeEntreeFinanciere(),
+        maladeId: 2,
+      ),
+    );
+    expect(find.byIcon(Icons.edit), findsNothing);
+  });
+
+  testWidgets('fananana : bien permanent toujours modifiable', (tester) async {
+    const permanent = Bien(id: 1, permanent: true, nom: 'Chapelle');
+    final biens = FakeBiens(permanents: [permanent]);
+    await pumpScreen(
+      tester,
+      BienDetailScreen(service: biens, bien: permanent),
+    );
+    expect(find.byIcon(Icons.edit), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.edit));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Chapelle'),
+      'Chapelle rénovée',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(biens.updatedPermanent, ['Chapelle rénovée']);
+  });
+
+  testWidgets('fananana : don déjà repris, plus d\'icône de modification',
+      (tester) async {
+    const repris = Bien(
+      id: 2,
+      permanent: false,
+      nom: 'Sacs de riz',
+      date: '2026-09-01',
+      dateSortie: '2026-09-10',
+    );
+    final biens = FakeBiens(nonPermanents: [repris]);
+    await pumpScreen(
+      tester,
+      BienDetailScreen(service: biens, bien: repris),
+    );
+    expect(find.byIcon(Icons.edit), findsNothing);
+  });
+
+  testWidgets('fiofanana : modifiable avant le début', (tester) async {
+    // FakeFormations simule aujourd'hui = 2026-09-26
+    const future = Formation(
+      id: 1,
+      titre: 'À venir',
+      dateDebut: '2026-10-01',
+      dateFin: '2026-10-03',
+    );
+    final formations = FakeFormations([future]);
+    final services =
+        await buildServices(FakePresence([]), formations: formations);
+    await pumpScreen(
+      tester,
+      FormationDetailScreen(services: services, formation: future),
+    );
+    expect(find.byIcon(Icons.edit), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.edit));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'À venir'),
+      'Nouveau titre',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+    expect(formations.updated, ['Nouveau titre']);
+  });
+
+  testWidgets('fiofanana : verrouillée une fois commencée', (tester) async {
+    const started = Formation(
+      id: 2,
+      titre: 'En cours',
+      dateDebut: '2026-09-20',
+      dateFin: '2026-09-30',
+    );
+    final formations = FakeFormations([started]);
+    final services =
+        await buildServices(FakePresence([]), formations: formations);
+    await pumpScreen(
+      tester,
+      FormationDetailScreen(services: services, formation: started),
+    );
+    expect(find.byIcon(Icons.edit), findsNothing);
+  });
+
+  testWidgets('financement : paramètres, pré-rempli puis modifié',
+      (tester) async {
+    final config = FakeFinancementConfig(
+      const FinancementConfig(montantLoyerMensuel: 15000),
+    );
+    await pumpScreen(tester, FinancementConfigScreen(service: config));
+    expect(find.text('15000'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.droitAdmissionLabel),
+      '5000',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+
+    expect(config.saved.single.montantLoyerMensuel, 15000);
+    expect(config.saved.single.montantDroitAdmission, 5000);
+  });
+
+  testWidgets('financement : fidirana, liste vide puis création',
+      (tester) async {
+    final entreeFinanciere = FakeEntreeFinanciere();
+    await pumpScreen(tester, FidiranaScreen(service: entreeFinanciere));
+    expect(find.text(Mg.noFidirana), findsOneWidget);
+
+    await tester.tap(find.text(Mg.newFidirana));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.fidiranaMontant),
+      '50000',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.fidiranaNom),
+      'Rabe Paul',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+
+    expect(entreeFinanciere.recordedFidirana, [50000.0]);
+  });
+
+  testWidgets(
+      'financement : fiche malade, loyer limité aux mois du séjour',
+      (tester) async {
+    const malade = Malade(id: 1, nom: 'Rakoto Jean', dateEntree: '2026-06-20');
+    final entreeFinanciere = FakeEntreeFinanciere(
+      const MaladeFinancementInfo(
+        loyer: LoyerProgress(
+          montantMensuel: 20000,
+          parMois: {'2026-06': 20000},
+          moisAttendus: ['2026-06', '2026-07', '2026-08'],
+        ),
+      ),
+    );
+    await pumpScreen(
+      tester,
+      MaladeFinancementScreen(service: entreeFinanciere, malade: malade),
+    );
+
+    expect(find.text(Mg.adidyMonthsDone(1, 3)), findsOneWidget);
+    expect(
+      find.text(Mg.adidyMonthRow(Mg.monthYearLabel('2026-06'), 20000, null)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(Mg.adidyMonthRow(Mg.monthYearLabel('2026-07'), 0, null)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text(Mg.loyerLabel));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.financementAmountPaid),
+      '20000',
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    // seuls les mois du séjour sont proposés, pas une grille des 12 mois
+    expect(find.text(Mg.monthYearLabel('2026-09')), findsNothing);
+    await tester.tap(find.text(Mg.monthYearLabel('2026-07')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+
+    // le message de succès confirme que le rechargement n'a pas levé
+    // d'erreur (silencieusement avalée par le catch générique sinon).
+    expect(find.text(Mg.syncSuccess(1)), findsOneWidget);
+    expect(entreeFinanciere.recordedLoyerMois, ['2026-07']);
+  });
+
+  testWidgets(
+      'financement : fiche malade, droit d\'admission, simple total',
+      (tester) async {
+    const malade = Malade(id: 1, nom: 'Rakoto Jean', dateEntree: '2026-06-20');
+    final entreeFinanciere = FakeEntreeFinanciere(
+      const MaladeFinancementInfo(
+        droit: DroitProgress(montantAttendu: 5000, total: 5000),
+      ),
+    );
+    await pumpScreen(
+      tester,
+      MaladeFinancementScreen(service: entreeFinanciere, malade: malade),
+    );
+
+    expect(find.text(Mg.droitLabel), findsOneWidget);
+    expect(find.text(Mg.adidyReached), findsOneWidget);
+
+    await tester.tap(find.text(Mg.droitLabel));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.financementAmountPaid),
+      '5000',
+    );
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+
+    expect(entreeFinanciere.recordedDroit, [5000.0]);
+  });
+
+  testWidgets('financement : fiche malade, rien configuré', (tester) async {
+    const malade = Malade(id: 1, nom: 'Rakoto Jean', dateEntree: '2026-06-20');
+    final entreeFinanciere = FakeEntreeFinanciere();
+    await pumpScreen(
+      tester,
+      MaladeFinancementScreen(service: entreeFinanciere, malade: malade),
+    );
+    expect(find.text(Mg.noFinancementConfig), findsOneWidget);
+  });
+
+  testWidgets('financement : fandaniana, liste vide puis création',
+      (tester) async {
+    final depense = FakeDepense();
+    await pumpScreen(tester, DepenseScreen(service: depense));
+    expect(find.text(Mg.noDepenses), findsOneWidget);
+
+    await tester.tap(find.text(Mg.newDepense));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.depenseMontant),
+      '15000',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+
+    expect(depense.created, [15000.0]);
+  });
+
+  testWidgets(
+      'financement : solde affiché, changement de période recalcule',
+      (tester) async {
+    final summary = FakeFinancementSummary(
+      const FinancementSummary(totalRentrees: 80000, totalDepenses: 20000),
+    );
+    final services =
+        await buildServices(FakePresence([]), financementSummary: summary);
+    await pumpScreen(tester, FinancementHomeScreen(services: services));
+
+    expect(find.text('80000 Ar'), findsOneWidget);
+    expect(find.text('20000 Ar'), findsOneWidget);
+    expect(find.text('60000 Ar'), findsOneWidget);
+    expect(summary.requested, [FinancementPeriod.tout]);
+
+    await tester.tap(find.text(Mg.financementPeriodMonth));
+    await tester.pumpAndSettle();
+    expect(summary.requested, [
+      FinancementPeriod.tout,
+      FinancementPeriod.moisEnCours,
+    ]);
+
+    // Un sous-écran (ici Fandaniana) a pu changer le solde : revenir doit le
+    // recalculer, pas juste réafficher l'ancienne valeur en cache.
+    await tester.drag(find.byType(Scrollable), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Mg.depenseTitle));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.noDepenses), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(summary.requested, [
+      FinancementPeriod.tout,
+      FinancementPeriod.moisEnCours,
+      FinancementPeriod.moisEnCours,
+    ]);
+  });
+
+  testWidgets('marary : le bouton Fandoavam-bola ouvre la fiche financière',
+      (tester) async {
+    const present = Malade(id: 1, nom: 'Rakoto Jean', dateEntree: '2026-06-20');
+    final malades = FakeMalades([present]);
+    final config = FakeFinancementConfig(
+      const FinancementConfig(montantLoyerMensuel: 20000),
+    );
+    final entreeFinanciere =
+        FakeEntreeFinanciere(const MaladeFinancementInfo(), [], config);
+    await pumpScreen(
+      tester,
+      MaladeDetailScreen(
+        service: malades,
+        entreeFinanciere: entreeFinanciere,
+        maladeId: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(Mg.maladeFinancement));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.noFinancementConfig), findsOneWidget);
+  });
+
+  testWidgets(
+      'marary : pas de bouton Fandoavam-bola si le Toby ne fait payer personne',
+      (tester) async {
+    const present = Malade(id: 1, nom: 'Rakoto Jean', dateEntree: '2026-06-20');
+    final malades = FakeMalades([present]);
+    final config = FakeFinancementConfig(); // rien configuré
+    final entreeFinanciere =
+        FakeEntreeFinanciere(const MaladeFinancementInfo(), [], config);
+    await pumpScreen(
+      tester,
+      MaladeDetailScreen(
+        service: malades,
+        entreeFinanciere: entreeFinanciere,
+        maladeId: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(Mg.maladeFinancement), findsNothing);
   });
 }

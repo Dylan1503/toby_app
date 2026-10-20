@@ -11,10 +11,11 @@ const syncTables = <String>[
   'presence_formation',
   'bien_permanent',
   'bien_non_permanent',
-  'adidy_mpiandry',
-  'adidy_fiangonana',
+  'type_adidy',
+  'adidy_versement',
   'depense',
   'entree_financiere',
+  'financement_config',
   'toby_tantara',
   'birao',
   'dirigeant_toby',
@@ -39,10 +40,36 @@ class DatabaseHelper {
 
   static const _dbName = 'toby.db';
   // v2 : ajout de l'identité du Toby (toby_tantara, birao, dirigeant_toby).
+  // v3 : adidy_mpiandry/adidy_fiangonana (jamais câblés à un écran) remplacés
+  // par type_adidy + adidy_versement ; entree_financiere pointe maintenant
+  // sur adidy_versement (recréée, elle aussi jamais câblée jusqu'ici).
+  // v4 : adidy_versement.mois_concerne (le mois qu'un versement couvre,
+  // distinct de `date` qui reste la date réelle du paiement — un versement
+  // de mars peut couvrir l'adidy de janvier), pour les types mensuels.
+  // v5 : type_adidy.cible_repetee — un type mensuel peut viser une cible
+  // cumulée sur l'année (ex. 24 kg de vary, payés en plusieurs fois) OU une
+  // cible qui se répète identique chaque mois (ex. 1 akoho/mois : le mois de
+  // janvier ne « complète » pas celui de février, chacun est vérifié seul).
+  // v6 : Financement — type_entree (catégories de rentrées d'argent, libres
+  // par Toby) ; entree_financiere (jamais câblée jusqu'ici) recréée avec un
+  // vrai lien : « malade_mensuel » (loyer, suivi mois par mois pendant le
+  // séjour), « malade_ponctuel » (droits d'admission, une fois) ou « libre »
+  // (dons, cotisations — pas lié à un malade). L'ancien id_versement
+  // (lien automatique avec l'Adidy, jamais utilisé) est abandonné : le
+  // gérant choisit lui-même le motif « Adidy » s'il y a lieu.
+  // v7 : Financement simplifié après retour utilisateur sur le téléphone de
+  // test — le système de « karazany » (créer un type avant de pouvoir
+  // enregistrer quoi que ce soit) jugé trop lourd pour un simple don.
+  // type_entree supprimée. entree_financiere perd id_type_entree, gagne
+  // nom + motif (une rentrée libre s'enregistre directement, comme une
+  // dépense). financement_config (nouvelle, une fiche par Toby, même
+  // principe que toby_tantara) remplace les types liés à un malade par deux
+  // montants facultatifs et fixes : loyer mensuel et droit d'admission —
+  // un Toby qui ne remplit ni l'un ni l'autre n'a simplement rien à suivre.
   // Toute nouvelle table doit être créée à la fois dans _onCreate (nouvelle
   // installation) et dans _onUpgrade (téléphone qui avait déjà la base) :
   // _onCreate seul ne s'exécute jamais sur une base existante.
-  static const _dbVersion = 2;
+  static const _dbVersion = 7;
 
   final String? path;
   Database? _db;
@@ -61,11 +88,42 @@ class DatabaseHelper {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    final batch = db.batch();
     if (oldVersion < 2) {
-      final batch = db.batch();
       _createTobyIdentityTables(batch);
-      await batch.commit(noResult: true);
     }
+    if (oldVersion < 3) {
+      // adidy_mpiandry/adidy_fiangonana n'ont jamais été câblées à un écran :
+      // rien à conserver, on peut les supprimer.
+      batch.execute('DROP TABLE IF EXISTS adidy_mpiandry');
+      batch.execute('DROP TABLE IF EXISTS adidy_fiangonana');
+      _createAdidyTables(batch);
+    }
+    // oldVersion < 3 : adidy_versement vient d'être (re)créée ci-dessus par
+    // _createAdidyTables, qui inclut déjà mois_concerne — ALTER ferait doublon.
+    if (oldVersion >= 3 && oldVersion < 4) {
+      batch.execute('ALTER TABLE adidy_versement ADD COLUMN mois_concerne TEXT');
+    }
+    // Même raisonnement : oldVersion < 3 recrée déjà type_adidy avec la
+    // colonne via _createAdidyTables ci-dessus.
+    if (oldVersion >= 3 && oldVersion < 5) {
+      batch.execute(
+          'ALTER TABLE type_adidy ADD COLUMN cible_repetee INTEGER NOT NULL DEFAULT 0');
+    }
+    // v7 remplace entièrement le Financement v6 (jamais câblé à un écran
+    // jusqu'à v6, et les quelques lignes de test sur le téléphone ont déjà
+    // été nettoyées côté serveur) : on peut toujours tout recréer, quelle
+    // que soit la version de départ. entree_financiere (la table enfant,
+    // avec REFERENCES type_entree) doit être supprimée avant type_entree
+    // (la table parente) : PRAGMA foreign_keys = ON refuse sinon de
+    // supprimer une table encore référencée par une contrainte existante.
+    if (oldVersion < 7) {
+      batch.execute('DROP TABLE IF EXISTS entree_financiere');
+      batch.execute('DROP TABLE IF EXISTS type_entree');
+      batch.execute('DROP TABLE IF EXISTS financement_config');
+      _createFinancementTables(batch);
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -201,29 +259,8 @@ class DatabaseHelper {
         is_synced INTEGER NOT NULL DEFAULT 0
       )''');
 
-    batch.execute('''
-      CREATE TABLE adidy_mpiandry (
-        id_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
-        uuid TEXT NOT NULL UNIQUE,
-        id_mpiandry INTEGER NOT NULL REFERENCES mpiandry(id_mpiandry),
-        type TEXT NOT NULL CHECK (type IN ('riz', 'argent')),
-        periode_mois TEXT NOT NULL,
-        statut INTEGER NOT NULL DEFAULT 0,
-        is_synced INTEGER NOT NULL DEFAULT 0,
-        UNIQUE (id_mpiandry, periode_mois)
-      )''');
-
-    batch.execute('''
-      CREATE TABLE adidy_fiangonana (
-        id_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
-        uuid TEXT NOT NULL UNIQUE,
-        id_fiangonana INTEGER NOT NULL REFERENCES fiangonana(id_fiangonana),
-        type TEXT NOT NULL CHECK (type IN ('riz', 'argent')),
-        periode_annee TEXT NOT NULL,
-        statut INTEGER NOT NULL DEFAULT 0,
-        is_synced INTEGER NOT NULL DEFAULT 0,
-        UNIQUE (id_fiangonana, periode_annee)
-      )''');
+    // --- Catégorie 2bis : adidy (type configuré par Toby + versements) ---
+    _createAdidyTables(batch);
 
     batch.execute('''
       CREATE TABLE depense (
@@ -235,19 +272,7 @@ class DatabaseHelper {
         is_synced INTEGER NOT NULL DEFAULT 0
       )''');
 
-    // Un adidy ne peut être lié qu'à l'un des deux (jamais les deux).
-    batch.execute('''
-      CREATE TABLE entree_financiere (
-        id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
-        uuid TEXT NOT NULL UNIQUE,
-        montant REAL NOT NULL,
-        date TEXT NOT NULL,
-        source TEXT,
-        id_adidy_mpiandry INTEGER REFERENCES adidy_mpiandry(id_adidy),
-        id_adidy_fiangonana INTEGER REFERENCES adidy_fiangonana(id_adidy),
-        is_synced INTEGER NOT NULL DEFAULT 0,
-        CHECK (id_adidy_mpiandry IS NULL OR id_adidy_fiangonana IS NULL)
-      )''');
+    _createFinancementTables(batch);
 
     // --- Catégorie 3 : identité du Toby (histoire, bureau, dirigeants) ---
     _createTobyIdentityTables(batch);
@@ -321,6 +346,76 @@ class DatabaseHelper {
       )''');
   }
 
+  /// Adidy en v3 : un type configuré librement par Toby (nom, unité,
+  /// périodicité purement informative, cible annuelle tapée à la main, pour
+  /// Mpiandry ou Fiangonana) + des versements qui s'additionnent vers cette
+  /// cible, à n'importe quel rythme.
+  void _createAdidyTables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE type_adidy (
+        id_type_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        nom TEXT NOT NULL,
+        unite TEXT,
+        periodicite TEXT NOT NULL
+          CHECK (periodicite IN ('journalier', 'mensuel', 'annuel')),
+        cible REAL NOT NULL,
+        cible_repetee INTEGER NOT NULL DEFAULT 0,
+        pour TEXT NOT NULL CHECK (pour IN ('mpiandry', 'fiangonana')),
+        actif INTEGER NOT NULL DEFAULT 1,
+        is_synced INTEGER NOT NULL DEFAULT 0
+      )''');
+
+    // Un versement ne peut être lié qu'à l'un des deux (jamais les deux).
+    batch.execute('''
+      CREATE TABLE adidy_versement (
+        id_versement INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        id_type_adidy INTEGER NOT NULL REFERENCES type_adidy(id_type_adidy),
+        id_mpiandry INTEGER REFERENCES mpiandry(id_mpiandry),
+        id_fiangonana INTEGER REFERENCES fiangonana(id_fiangonana),
+        montant REAL NOT NULL,
+        date TEXT NOT NULL,
+        mois_concerne TEXT,
+        is_synced INTEGER NOT NULL DEFAULT 0,
+        CHECK (id_mpiandry IS NULL OR id_fiangonana IS NULL)
+      )''');
+  }
+
+  /// Financement en v7 : chaque ligne de `entree_financiere` est l'un de
+  /// trois cas, distingués par ses colonnes plutôt que par un type à
+  /// configurer au préalable :
+  /// - loyer (id_malade + mois_concerne renseignés) : un mois du séjour.
+  /// - droit d'admission (id_malade seul) : payé une fois.
+  /// - rentrée libre (id_malade NULL) : don, cotisation... avec nom (qui) et
+  ///   motif (pourquoi), tous deux facultatifs.
+  /// `financement_config` est la fiche unique par Toby (comme toby_tantara)
+  /// qui fixe si ce Toby fait payer un loyer et/ou un droit d'admission, et
+  /// combien — les deux facultatifs, pour les Toby qui ne font payer personne.
+  void _createFinancementTables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE financement_config (
+        id_config INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        montant_loyer_mensuel REAL,
+        montant_droit_admission REAL,
+        is_synced INTEGER NOT NULL DEFAULT 0
+      )''');
+
+    batch.execute('''
+      CREATE TABLE entree_financiere (
+        id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        id_malade INTEGER REFERENCES malade(id_malade),
+        mois_concerne TEXT,
+        nom TEXT,
+        motif TEXT,
+        montant REAL NOT NULL,
+        date TEXT NOT NULL,
+        is_synced INTEGER NOT NULL DEFAULT 0
+      )''');
+  }
+
   // ---------- Données de référence (téléchargées) ----------
 
   /// Insère ou met à jour une page de mpiandry (une transaction par page).
@@ -368,6 +463,23 @@ class DatabaseHelper {
       limit: 1,
     );
     return res.isEmpty ? null : res.first;
+  }
+
+  /// Recherche une Fiangonana par nom, dans le Sinoda du Toby (une Fiangonana
+  /// d'un autre Sinoda n'a rien à faire dans l'adidy de ce Toby).
+  Future<List<Map<String, Object?>>> searchFiangonana(
+    String query, {
+    required int numSinoda,
+  }) async {
+    final db = await database;
+    final like = '%${query.trim()}%';
+    return db.query(
+      'fiangonana',
+      where: 'num_sinoda = ? AND (nom LIKE ? OR nom_fiangonana LIKE ?)',
+      whereArgs: [numSinoda, like, like],
+      orderBy: 'COALESCE(nom_fiangonana, nom)',
+      limit: 50,
+    );
   }
 
   // ---------- Écriture locale générique ----------

@@ -41,7 +41,6 @@ class _FormationsScreenState extends State<FormationsScreen> {
       appBar: AppBar(title: const AppTitle(Mg.trainings)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _open(FormationFormScreen(service: service)),
-        icon: const Icon(Icons.add, size: 30),
         label: const Text(Mg.newTraining),
       ),
       body: FutureBuilder<List<Formation>>(
@@ -95,7 +94,6 @@ class _FormationsScreenState extends State<FormationsScreen> {
                       ),
                   ],
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 30),
                 onTap: () => _open(
                   FormationDetailScreen(services: widget.services, formation: f),
                 ),

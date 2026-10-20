@@ -129,4 +129,56 @@ void main() {
       expect((await service.find(m.id))!.dateSortie, '2026-09-20');
     });
   });
+
+  group('modification', () {
+    test('modifie les champs d\'un malade encore présent', () async {
+      final m = await rakoto();
+      final updated = await service.update(
+        id: m.id,
+        nom: 'Rakoto Jean II',
+        dateEntree: DateTime(2026, 9, 21),
+        age: 43,
+        adresse: 'Antananarivo',
+      );
+      expect(updated.nom, 'Rakoto Jean II');
+      expect(updated.dateEntree, '2026-09-21');
+      expect(updated.age, 43);
+      expect(updated.adresse, 'Antananarivo');
+      // champs non repassés : repartent de zéro, comme create()
+      expect(updated.profession, isNull);
+    });
+
+    test('une ligne déjà synchronisée est remise à envoyer', () async {
+      final m = await rakoto();
+      final row = (await (await db.database).query('malade')).single;
+      await db.markSynced('malade', [row['uuid'] as String]);
+      expect(await db.unsynced('malade'), isEmpty);
+
+      await service.update(id: m.id, nom: 'Rakoto Jean II', dateEntree: now);
+      expect(await db.unsynced('malade'), hasLength(1));
+    });
+
+    test('nom vide, âge invalide ou date dans le futur : refusé', () async {
+      final m = await rakoto();
+      for (final bad in <Future<Malade> Function()>[
+        () => service.update(id: m.id, nom: '  ', dateEntree: now),
+        () => service.update(id: m.id, nom: 'X', dateEntree: now, age: 121),
+        () => service.update(
+            id: m.id, nom: 'X', dateEntree: DateTime(2026, 9, 27)),
+      ]) {
+        await expectLater(bad(), throwsA(isA<ScanException>()));
+      }
+      expect((await service.find(m.id))!.nom, 'Rakoto Jean'); // inchangé
+    });
+
+    test('un malade déjà sorti ne peut plus être modifié', () async {
+      final m = await rakoto();
+      await service.recordSortie(m, DateTime(2026, 9, 25));
+      await expectLater(
+        service.update(id: m.id, nom: 'Rakoto Jean II', dateEntree: now),
+        throwsA(isA<ScanException>()),
+      );
+      expect((await service.find(m.id))!.nom, 'Rakoto Jean'); // inchangé
+    });
+  });
 }

@@ -15,6 +15,11 @@ const _syncedTables = [
   'toby_tantara',
   'birao',
   'dirigeant_toby',
+  'type_adidy',
+  'adidy_versement',
+  'entree_financiere',
+  'financement_config',
+  'depense',
 ];
 
 /// Colonnes locales à ne jamais envoyer : identifiant auto-incrémenté (propre
@@ -28,6 +33,11 @@ const _localOnlyColumns = {
   'id_tantara',
   'id_birao',
   'id_dirigeant',
+  'id_type_adidy',
+  'id_versement',
+  'id_entree',
+  'id_config',
+  'id_depense',
 };
 
 /// Envoi manuel des données saisies vers le serveur Laravel (`POST
@@ -101,15 +111,38 @@ class SyncService {
   }
 
   Future<List<Map<String, Object?>>> _pendingRows(String table) {
-    if (table != 'presence_formation') return db.unsynced(table);
-    // La formation liée n'a pas d'identifiant serveur avant sa propre
-    // synchro : on envoie son `uuid` plutôt que l'id local du téléphone.
-    return db.database.then((d) => d.rawQuery('''
-      SELECT pf.*, f.uuid AS formation_uuid
-      FROM presence_formation pf
-      JOIN formation f ON f.id_formation = pf.id_formation
-      WHERE pf.is_synced = 0
-    '''));
+    if (table == 'presence_formation') {
+      // La formation liée n'a pas d'identifiant serveur avant sa propre
+      // synchro : on envoie son `uuid` plutôt que l'id local du téléphone.
+      return db.database.then((d) => d.rawQuery('''
+        SELECT pf.*, f.uuid AS formation_uuid
+        FROM presence_formation pf
+        JOIN formation f ON f.id_formation = pf.id_formation
+        WHERE pf.is_synced = 0
+      '''));
+    }
+    if (table == 'adidy_versement') {
+      // Même raisonnement : le type d'adidy lié n'a pas d'identifiant serveur
+      // avant sa propre synchro, on envoie son `uuid`.
+      return db.database.then((d) => d.rawQuery('''
+        SELECT v.*, t.uuid AS type_adidy_uuid
+        FROM adidy_versement v
+        JOIN type_adidy t ON t.id_type_adidy = v.id_type_adidy
+        WHERE v.is_synced = 0
+      '''));
+    }
+    if (table == 'entree_financiere') {
+      // Le malade lié (loyer, droit d'admission) n'a pas forcément
+      // d'identifiant serveur avant sa propre synchro : on envoie son uuid.
+      // Pas de lien pour une rentrée libre (id_malade NULL).
+      return db.database.then((d) => d.rawQuery('''
+        SELECT e.*, m.uuid AS malade_uuid
+        FROM entree_financiere e
+        LEFT JOIN malade m ON m.id_malade = e.id_malade
+        WHERE e.is_synced = 0
+      '''));
+    }
+    return db.unsynced(table);
   }
 
   Map<String, Object?> _toPayload(Map<String, Object?> row) {

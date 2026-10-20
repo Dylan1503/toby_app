@@ -13,18 +13,16 @@ class ScanException implements Exception {
   String toString() => message;
 }
 
-/// Titulaire d'une carte : retrouvé par `num_carte`, et seulement s'il est
-/// verrouillé (le numéro d'un mpiandry non verrouillé peut encore changer,
-/// sa carte n'est donc pas fiable).
+/// Titulaire d'une carte : retrouvé par `num_carte`. Scannable que le
+/// mpiandry soit verrouillé ou non (confirmé par l'encadreur le 2026-10-08 :
+/// un numéro non verrouillé peut encore changer côté SaFiF, mais ça ne doit
+/// pas empêcher le scan ici).
 Future<Map<String, Object?>> findCardHolder(
   DatabaseHelper db,
   String numCarte,
 ) async {
   final m = await db.findMpiandryByNumCarte(numCarte);
   if (m == null) throw const ScanException(Mg.mpiandryUnknown);
-  if (m['verrouiller'] != 1) {
-    throw const ScanException(Mg.cardNotValid);
-  }
   return m;
 }
 
@@ -58,6 +56,7 @@ class PresenceStay {
     required this.id,
     required this.fullName,
     required this.numCarte,
+    required this.nomFiangonana,
     required this.entree,
     this.sortie,
   });
@@ -65,6 +64,7 @@ class PresenceStay {
   final int id;
   final String fullName;
   final String numCarte;
+  final String nomFiangonana;
   final DateTime entree;
 
   /// Null tant que le mpiandry n'est pas parti.
@@ -185,7 +185,8 @@ class PresenceService {
   Future<List<Map<String, Object?>>> currentlyPresent() async {
     final database = await db.database;
     return database.rawQuery('''
-      SELECT p.id_presence, p.date_entree, m.nom, m.prenom, m.num_carte
+      SELECT p.id_presence, p.date_entree, m.nom, m.prenom, m.num_carte,
+             m.nom_fiangonana
       FROM presence_mpiandry p
       JOIN mpiandry m ON m.id_mpiandry = p.id_mpiandry
       WHERE p.date_sortie IS NULL
@@ -198,7 +199,7 @@ class PresenceService {
     final database = await db.database;
     final rows = await database.rawQuery('''
       SELECT p.id_presence, p.date_entree, p.date_sortie,
-             m.nom, m.prenom, m.num_carte
+             m.nom, m.prenom, m.num_carte, m.nom_fiangonana
       FROM presence_mpiandry p
       JOIN mpiandry m ON m.id_mpiandry = p.id_mpiandry
       ORDER BY p.date_entree DESC, p.id_presence DESC
@@ -209,6 +210,7 @@ class PresenceService {
         id: r['id_presence'] as int,
         fullName: '${r['nom'] ?? ''} ${r['prenom'] ?? ''}'.trim(),
         numCarte: '${r['num_carte']}',
+        nomFiangonana: (r['nom_fiangonana'] as String?) ?? '',
         entree: DateTime.parse(r['date_entree'] as String).toLocal(),
         sortie: sortie == null ? null : DateTime.parse(sortie).toLocal(),
       );

@@ -51,7 +51,6 @@ class _BiraoScreenState extends State<BiraoScreen> {
                 child: ListTile(
                   title: Text(Mg.biraoPoste(m.poste)),
                   subtitle: Text(m.anarana ?? Mg.bureauEmpty),
-                  trailing: const Icon(Icons.chevron_right, size: 30),
                   onTap: () => _open(m),
                 ),
               );

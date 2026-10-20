@@ -8,31 +8,39 @@ import '../widgets/date_picker.dart';
 import '../widgets/save_bar.dart';
 import '../widgets/app_title.dart';
 
-/// Enregistrement d'un bien. Permanent : nom, description, date d'acquisition
-/// (facultative). Non permanent : nom, description, donateur (texte libre) et
-/// date d'entrée.
+/// Enregistrement d'un bien, ou modification d'un bien existant ([existing]
+/// non null). Permanent : nom, description, date d'acquisition (facultative).
+/// Non permanent : nom, description, donateur (texte libre) et date d'entrée.
 class BienFormScreen extends StatefulWidget {
   const BienFormScreen({
     super.key,
     required this.service,
     required this.permanent,
+    this.existing,
   });
 
   final BienService service;
   final bool permanent;
+  final Bien? existing;
 
   @override
   State<BienFormScreen> createState() => _BienFormScreenState();
 }
 
 class _BienFormScreenState extends State<BienFormScreen> {
-  final _nom = TextEditingController();
-  final _description = TextEditingController();
-  final _donateur = TextEditingController();
+  late final _nom = TextEditingController(text: widget.existing?.nom);
+  late final _description =
+      TextEditingController(text: widget.existing?.description);
+  late final _donateur =
+      TextEditingController(text: widget.existing?.nomDonateur);
 
   /// Permanent : facultative (null = non renseignée). Non permanent :
   /// obligatoire, aujourd'hui par défaut.
-  late DateTime? _date = widget.permanent ? null : _today();
+  late DateTime? _date = () {
+    final existing = widget.existing?.date;
+    if (existing != null) return parseDay(existing);
+    return widget.permanent ? null : _today();
+  }();
   bool _saving = false;
   String? _error;
 
@@ -65,19 +73,39 @@ class _BienFormScreenState extends State<BienFormScreen> {
       _error = null;
     });
     try {
+      final existing = widget.existing;
       if (widget.permanent) {
-        await widget.service.createPermanent(
-          nom: _nom.text,
-          description: _description.text,
-          dateAcquisition: _date,
-        );
+        if (existing == null) {
+          await widget.service.createPermanent(
+            nom: _nom.text,
+            description: _description.text,
+            dateAcquisition: _date,
+          );
+        } else {
+          await widget.service.updatePermanent(
+            id: existing.id,
+            nom: _nom.text,
+            description: _description.text,
+            dateAcquisition: _date,
+          );
+        }
       } else {
-        await widget.service.createNonPermanent(
-          nom: _nom.text,
-          description: _description.text,
-          nomDonateur: _donateur.text,
-          dateEntree: _date!,
-        );
+        if (existing == null) {
+          await widget.service.createNonPermanent(
+            nom: _nom.text,
+            description: _description.text,
+            nomDonateur: _donateur.text,
+            dateEntree: _date!,
+          );
+        } else {
+          await widget.service.updateNonPermanent(
+            id: existing.id,
+            nom: _nom.text,
+            description: _description.text,
+            nomDonateur: _donateur.text,
+            dateEntree: _date!,
+          );
+        }
       }
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -97,7 +125,8 @@ class _BienFormScreenState extends State<BienFormScreen> {
     final permanent = widget.permanent;
     return Scaffold(
       appBar: AppBar(
-        title: AppTitle(permanent ? Mg.newPermanentGood : Mg.newNonPermanentGood),
+        title: AppTitle(widget.existing?.nom ??
+            (permanent ? Mg.newPermanentGood : Mg.newNonPermanentGood)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -134,12 +163,11 @@ class _BienFormScreenState extends State<BienFormScreen> {
                     const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
               trailing: permanent && _date != null
-                  ? IconButton(
-                      tooltip: Mg.clearDate,
-                      icon: const Icon(Icons.clear, size: 30),
+                  ? TextButton(
                       onPressed: () => setState(() => _date = null),
+                      child: const Text(Mg.clearDate),
                     )
-                  : const Icon(Icons.calendar_month, size: 32),
+                  : null,
               onTap: _pickDate,
             ),
           ),

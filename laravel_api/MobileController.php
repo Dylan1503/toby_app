@@ -92,17 +92,29 @@ class MobileController extends Controller
     /**
      * Pagination par curseur : `?after_id=<dernier id reçu>&limit=<n>`.
      * `next_after_id` vaut null quand la dernière page est atteinte.
+     *
+     * `?since=<Y-m-d H:i:s>` (optionnel) : ne renvoie que les lignes
+     * modifiées depuis cette date (`updated_at > since`, strictement — voir
+     * plus bas), pour une actualisation incrémentale après le téléchargement
+     * initial complet. Sans ce paramètre, comportement inchangé (tout, comme
+     * avant).
      */
     private function page(Request $request, string $table, string $pk, string $idAlias, array $columns): JsonResponse
     {
         $limit = max(1, min((int) $request->query('limit', self::DEFAULT_LIMIT), self::MAX_LIMIT));
         $after = (int) $request->query('after_id', 0);
+        $since = $request->query('since');
 
-        $rows = DB::table($table)
-            ->where($pk, '>', $after)
-            ->orderBy($pk)
-            ->limit($limit)
-            ->get($columns);
+        $query = DB::table($table)->where($pk, '>', $after);
+        if ($since) {
+            // Strictement '>', pas '>=' : le téléphone renvoie comme nouveau
+            // repère le plus grand updated_at reçu, donc '>=' réinclurait
+            // indéfiniment la ligne qui a défini ce repère (bug observé :
+            // le rafraîchissement renvoyait toujours les mêmes lignes).
+            $query->where('updated_at', '>', $since);
+        }
+
+        $rows = $query->orderBy($pk)->limit($limit)->get($columns);
 
         $next = $rows->count() === $limit ? $rows->last()->{$idAlias} : null;
 

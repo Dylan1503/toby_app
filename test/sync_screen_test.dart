@@ -46,7 +46,10 @@ void main() {
   testWidgets('rien à envoyer : bouton désactivé, message à jour',
       (tester) async {
     final services = await buildServices(FakePresence([]));
-    await pumpScreen(tester, SyncScreen(service: services.sync));
+    await pumpScreen(
+      tester,
+      SyncScreen(service: services.sync, restore: services.restore),
+    );
 
     expect(find.text(Mg.syncUpToDate), findsOneWidget);
     expect(find.text(Mg.syncNoHistory), findsOneWidget);
@@ -60,7 +63,7 @@ void main() {
     final services = await buildServices(FakePresence([]), syncPending: 2);
     final controllable = ControllableSync(services.sync.settings, pending: 2)
       ..onPush = () async => 2;
-    await pumpScreen(tester, SyncScreen(service: controllable));
+    await pumpScreen(tester, SyncScreen(service: controllable, restore: services.restore));
 
     expect(find.text(Mg.syncPending(2)), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, Mg.send));
@@ -75,7 +78,7 @@ void main() {
       (tester) async {
     final services = await buildServices(FakePresence([]), syncPending: 1);
     final controllable = ControllableSync(services.sync.settings, pending: 1)..fail();
-    await pumpScreen(tester, SyncScreen(service: controllable));
+    await pumpScreen(tester, SyncScreen(service: controllable, restore: services.restore));
 
     await tester.tap(find.widgetWithText(FilledButton, Mg.send));
     await tester.pumpAndSettle();
@@ -89,7 +92,7 @@ void main() {
       (tester) async {
     final services = await buildServices(FakePresence([]), syncPending: 1);
     final controllable = ControllableSync(services.sync.settings, pending: 1)..fail();
-    await pumpScreen(tester, SyncScreen(service: controllable));
+    await pumpScreen(tester, SyncScreen(service: controllable, restore: services.restore));
 
     await tester.tap(find.widgetWithText(FilledButton, Mg.send));
     await tester.pumpAndSettle();
@@ -104,12 +107,80 @@ void main() {
     expect(find.text(Mg.statusSent), findsOneWidget);
   });
 
-  testWidgets('accueil : la tuile Alefa affiche le nombre en attente',
+  testWidgets('restaurer : demande confirmation, annuler ne fait rien',
+      (tester) async {
+    final services = await buildServices(FakePresence([]));
+    final restore = services.restore as FakeRestore;
+    var called = false;
+    restore.onRestore = () async {
+      called = true;
+      return 0;
+    };
+    await pumpScreen(
+      tester,
+      SyncScreen(service: services.sync, restore: services.restore),
+    );
+
+    await tester.tap(find.widgetWithText(OutlinedButton, Mg.restoreButton));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.restoreConfirmTitle), findsOneWidget);
+
+    await tester.tap(find.text(Mg.cancel));
+    await tester.pumpAndSettle();
+    expect(called, isFalse);
+  });
+
+  testWidgets('restaurer : confirmé, message avec le nombre restauré',
+      (tester) async {
+    final services = await buildServices(FakePresence([]));
+    final restore = services.restore as FakeRestore;
+    restore.onRestore = () async => 5;
+    await pumpScreen(
+      tester,
+      SyncScreen(service: services.sync, restore: services.restore),
+    );
+
+    await tester.tap(find.widgetWithText(OutlinedButton, Mg.restoreButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+
+    expect(find.text(Mg.restoreSuccess(5)), findsOneWidget);
+  });
+
+  testWidgets(
+      'restaurer : échec, Andramo indray relance la restauration (pas Alefa)',
+      (tester) async {
+    final services = await buildServices(FakePresence([]));
+    final restore = services.restore as FakeRestore;
+    restore.onRestore = () async => throw ApiException(Mg.unreachable);
+    await pumpScreen(
+      tester,
+      SyncScreen(service: services.sync, restore: services.restore),
+    );
+
+    await tester.tap(find.widgetWithText(OutlinedButton, Mg.restoreButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.unreachable), findsOneWidget);
+
+    restore.onRestore = () async => 3;
+    await tester.tap(find.widgetWithText(OutlinedButton, Mg.retry));
+    await tester.pumpAndSettle();
+
+    expect(find.text(Mg.restoreSuccess(3)), findsOneWidget);
+  });
+
+  testWidgets('accueil : le menu affiche le nombre en attente sur Alefa',
       (tester) async {
     final services = await buildServices(FakePresence([]), syncPending: 3);
     await pumpScreen(tester, HomeScreen(services: services));
-    expect(find.text('3'), findsOneWidget);
+    // Alefa est dans le menu latéral, pas sur la grille elle-même.
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
     expect(find.text(Mg.send), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
   });
 
   testWidgets('accueil : aucun nombre affiché quand tout est envoyé',
@@ -117,6 +188,10 @@ void main() {
     final services = await buildServices(FakePresence([]));
     await pumpScreen(tester, HomeScreen(services: services));
     expect(find.text('0'), findsOneWidget); // celui de « Mpiandry eto »
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
     expect(find.text(Mg.send), findsOneWidget);
+    // Pas de pastille à côté d'Alefa quand il n'y a rien en attente.
+    expect(find.text('0'), findsOneWidget); // toujours celui de « Mpiandry eto »
   });
 }

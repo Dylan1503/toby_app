@@ -64,7 +64,6 @@ class _BiensScreenState extends State<BiensScreen>
           service: service,
           permanent: _tabs.index == 0,
         )),
-        icon: const Icon(Icons.add, size: 30),
         label: const Text(Mg.newGood),
       ),
       body: TabBarView(
@@ -125,7 +124,6 @@ class _BienList extends StatelessWidget {
           itemBuilder: (_, i) => ListTile(
             title: Text(biens[i].nom),
             subtitle: Text(subtitle(biens[i])),
-            trailing: const Icon(Icons.chevron_right, size: 30),
             onTap: () => onTap(biens[i]),
           ),
         );
