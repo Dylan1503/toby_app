@@ -172,4 +172,74 @@ void main() {
       ); // l'historique n'a pas bougé
     });
   });
+
+  group('type en argent', () {
+    test('create() : est_argent posé et unité forcée à « Ar »', () async {
+      final t = await service.create(
+        nom: 'Vola',
+        unite: 'kg', // ignorée : un type en argent compte en Ariary
+        periodicite: 'annuel',
+        cible: 1000,
+        pourMpiandry: true,
+        estArgent: true,
+      );
+      expect(t.estArgent, isTrue);
+      expect(t.unite, uniteArgent);
+    });
+
+    test('par défaut, un type n\'est pas de l\'argent', () async {
+      final t = await service.create(
+        nom: 'Vary',
+        unite: 'kg',
+        periodicite: 'annuel',
+        cible: 24,
+        pourMpiandry: true,
+      );
+      expect(t.estArgent, isFalse);
+      expect(t.unite, 'kg');
+    });
+
+    test('update() sans versement : est_argent change dans les deux sens',
+        () async {
+      final t = await service.create(
+        nom: 'Vola',
+        periodicite: 'annuel',
+        cible: 1000,
+        pourMpiandry: true,
+        estArgent: true,
+      );
+      final off = await service.update(
+        id: t.id,
+        nom: 'Vola',
+        unite: 'kg',
+        periodicite: 'annuel',
+        cible: 1000,
+      );
+      expect(off.estArgent, isFalse);
+      expect(off.unite, 'kg');
+    });
+
+    test('markArgent() : permis même sur un type verrouillé, remis à envoyer',
+        () async {
+      final t = await service.create(
+        nom: 'Vola',
+        unite: 'ariary',
+        periodicite: 'annuel',
+        cible: 1000,
+        pourMpiandry: true,
+      );
+      await addVersement(t.id);
+      expect(await service.canEdit(t.id), isFalse);
+      await db.markSynced('type_adidy', [
+        (await (await db.database).query('type_adidy')).single['uuid'] as String,
+      ]);
+
+      final marked = await service.markArgent(t.id);
+
+      expect(marked.estArgent, isTrue);
+      expect(marked.unite, uniteArgent);
+      expect(marked.cible, 1000); // la cible ne bouge pas
+      expect(await db.unsynced('type_adidy'), hasLength(1));
+    });
+  });
 }

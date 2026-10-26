@@ -122,6 +122,7 @@ CREATE TABLE type_adidy (
   nom TEXT NOT NULL, unite TEXT,
   periodicite TEXT NOT NULL CHECK (periodicite IN ('journalier', 'mensuel', 'annuel')),
   cible REAL NOT NULL, cible_repetee INTEGER NOT NULL DEFAULT 0,
+  est_argent INTEGER NOT NULL DEFAULT 0,
   pour TEXT NOT NULL CHECK (pour IN ('mpiandry', 'fiangonana')),
   actif INTEGER NOT NULL DEFAULT 1,
   is_synced INTEGER NOT NULL DEFAULT 0
@@ -139,6 +140,7 @@ CREATE TABLE type_adidy (
 | `periodicite` | Rythme de la contribution | `'journalier'` / `'mensuel'` / `'annuel'` — contrainte par `CHECK` en base **et** par `adidyPeriodicites.contains(periodicite)` côté Dart. Purement informative elle aussi (le suivi reste une somme annuelle cumulée, sauf cas `cible_repetee` ci-dessous) — ça ne déclenche aucune alerte, aucun rappel. |
 | `cible` | Objectif visé | Doit être `> 0` (vérifié dans `create()`/`update()`, `ScanException(Mg.adidyCibleInvalid)` sinon — le `NOT NULL` seul en base n'empêcherait pas un `0` ou un négatif). Cumulée sur l'année, sauf si `cible_repetee = 1`. |
 | `cible_repetee` | 0/1 — la cible se répète chaque mois au lieu d'être une somme annuelle | **N'a de sens que si `periodicite = 'mensuel'`** (RG18) — mais rien dans le schéma ne l'impose : c'est une règle **uniquement applicative**, pas une contrainte SQL. La preuve, dans `create()` et `update()` : `cibleRepetee && periodicite == 'mensuel' ? 1 : 0` — même si on passait `cibleRepetee: true` avec une périodicité `'annuel'`, le code le réécrit silencieusement en `0` avant d'écrire en base. Un bon exemple de règle de gestion imposée par le **code**, pas par le **schéma**, à l'inverse du `CHECK (id_mpiandry IS NULL OR id_fiangonana IS NULL)` vu plus bas pour `adidy_versement`. |
+| `est_argent` | 0/1 — le type est payé en Ariary (v8) | RG25 : chaque versement d'un tel type crée aussi sa ligne dans `entree_financiere`, donc entre dans le solde. `unite` est alors forcée à « Ar » par `create()`/`update()`/`markArgent()`. Modifiable dans les deux sens tant que le type n'a aucun versement ; ensuite seulement passable de 0 à 1 (`markArgent`), jamais l'inverse. |
 | `pour` | Destinataire : `'mpiandry'` ou `'fiangonana'` | Contrainte par `CHECK` en base. Un type est **soit** pour les Mpiandry, **soit** pour les Fiangonana, jamais les deux — deux listes totalement séparées (`TypeAdidyService.list(pourMpiandry: ...)`). |
 | `actif` | 0/1 — le type est-il encore proposé | RG16 : `deactivate()` ne fait **jamais** de `DELETE`, seulement `UPDATE ... SET actif = 0`. Un type désactivé disparaît des listes (`list(activeOnly: true)`, le défaut) et du scan, mais son historique de versements reste intact et consultable (`list(activeOnly: false)`). Le commentaire du code précise même *pourquoi* un vrai `DELETE` serait de toute façon refusé : la contrainte `adidy_versement.id_type_adidy REFERENCES type_adidy(...)` bloquerait la suppression d'un type déjà utilisé. |
 | `is_synced` | Standard à toutes les tables synchronisables | Voir §5. Repassé à `0` par `update()`/`deactivate()`, même si la ligne avait déjà été envoyée. |
@@ -173,15 +175,18 @@ CREATE TABLE entree_financiere (
   id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
   uuid TEXT NOT NULL UNIQUE,
   id_malade INTEGER REFERENCES malade(id_malade),
+  id_versement INTEGER REFERENCES adidy_versement(id_versement),
   mois_concerne TEXT, nom TEXT, motif TEXT,
   montant REAL NOT NULL, date TEXT NOT NULL,
   is_synced INTEGER NOT NULL DEFAULT 0
 )
+CREATE UNIQUE INDEX idx_entree_financiere_versement ON entree_financiere(id_versement)
 ```
-**Comment une seule table distingue trois cas** (voir le commentaire du code ligne 385-391) :
+**Comment une seule table distingue quatre cas** (voir le commentaire de `_createFinancementTables`) :
 - **Loyer** : `id_malade` **et** `mois_concerne` renseignés.
 - **Droit d'admission** : `id_malade` seul (`mois_concerne` NULL).
-- **Rentrée libre** : `id_malade` NULL (`nom`/`motif` utilisés à la place).
+- **Adidy en argent** (v8) : `id_versement` renseigné — ligne créée automatiquement avec le versement (RG25) ; le type et le payeur se lisent par jointure, rien n'est recopié. L'index UNIQUE garantit une seule rentrée par versement (plusieurs NULL restent permis).
+- **Rentrée libre** : `id_malade` et `id_versement` NULL (`nom`/`motif` utilisés à la place).
 
 Pas de colonne `type` explicite — le cas se déduit des colonnes remplies. C'est exactement la logique reprise côté serveur dans `MobileDataController::index()` pour afficher le bon libellé (voir `GUIDE_TECHNIQUE.md` §9).
 
@@ -245,15 +250,16 @@ Le commentaire du code le dit explicitement : *« Une même personne peut aussi 
 
 ---
 
-## 5. L'historique des versions (v1 → v7) — une vraie leçon de migration
+## 5. L'historique des versions (v1 → v8) — une vraie leçon de migration
 
-`_dbVersion = 7` aujourd'hui. Chaque montée de version est gérée dans `_onUpgrade(db, oldVersion, newVersion)`, qui compare `oldVersion` à chaque palier :
+`_dbVersion = 8` aujourd'hui. Chaque montée de version est gérée dans `_onUpgrade(db, oldVersion, newVersion)`, qui compare `oldVersion` à chaque palier :
 
 - **v2** : ajout de l'identité du Toby (`toby_tantara`, `birao`, `dirigeant_toby`).
 - **v3** : `adidy_mpiandry`/`adidy_fiangonana` (une première modélisation, jamais reliée à un écran) **supprimées** et remplacées par `type_adidy` + `adidy_versement`, une fois les vraies règles de l'Adidy mieux comprises.
 - **v4** : `adidy_versement.mois_concerne` ajoutée (le mois qu'un versement *couvre*, distinct de sa date réelle de paiement).
 - **v5** : `type_adidy.cible_repetee` ajoutée (cible annuelle cumulée **ou** cible qui se répète chaque mois).
 - **v6** puis **v7** : le Financement redessiné **deux fois** — v6 introduit un système de « catégories à créer avant de pouvoir enregistrer un don », jugé trop lourd à l'usage réel, et v7 le simplifie en deux montants fixes facultatifs (`financement_config`) + des colonnes qui parlent d'elles-mêmes sur `entree_financiere`.
+- **v8** : les Adidy en argent alimentent le Financement — `type_adidy.est_argent` et `entree_financiere.id_versement` (+ index UNIQUE). Par `ALTER TABLE` seulement pour les bases qui ont déjà ces tables (`oldVersion >= 3` pour `type_adidy`, `oldVersion >= 7` pour `entree_financiere`) : une base plus ancienne vient de les (re)créer plus haut dans le même `_onUpgrade`, colonne comprise. SQLite n'accepte pas `UNIQUE` dans un `ADD COLUMN` — l'unicité passe donc par un `CREATE UNIQUE INDEX` séparé.
 
 **Pourquoi c'est un bon exemple à citer en soutenance** : ça montre que le schéma n'a **pas été figé dès le départ** mais a évolué par itérations, en observant l'usage réel — et que chaque évolution a été faite **sans jamais perdre les données déjà sur le téléphone d'un gérant**, via `_onUpgrade`. Un piège classique à éviter : écrire une colonne seulement dans `_onCreate` en oubliant `_onUpgrade` — ça marcherait sur une base neuve mais romprait silencieusement sur un téléphone qui a déjà l'app (c'est littéralement écrit en commentaire dans le code, lignes 69-71, comme rappel permanent).
 
@@ -275,12 +281,14 @@ Avec `PRAGMA foreign_keys = ON` actif, supprimer la table parente en premier aur
 
 `lib/utils/uuid.dart` (`newUuid()`) génère un identifiant unique dès la création d'une ligne locale, via `insertLocal` :
 ```dart
-Future<int> insertLocal(String table, Map<String, Object?> values) async {
+Future<int> insertLocal(String table, Map<String, Object?> values,
+    {DatabaseExecutor? txn}) async {
   assert(syncTables.contains(table));
-  final db = await database;
+  final db = txn ?? await database;
   return db.insert(table, {...values, 'uuid': newUuid(), 'is_synced': 0});
 }
 ```
+`txn` (facultatif, v8) permet d'écrire plusieurs lignes liées en un seul tout ou rien — c'est ce qu'utilise un versement d'Adidy en argent pour créer sa rentrée du Financement dans la même transaction (RG25).
 C'est cet `uuid`, pas l'`id` auto-incrémenté local (qui n'a aucun sens hors du téléphone), qui sert de clé de réconciliation côté serveur — revoir `GUIDE_API_CONNEXION.md` §4 (`updateOrInsert(['uuid' => ...], $data)`).
 
 ### `is_synced` : le drapeau qui pilote Alefa
@@ -387,4 +395,4 @@ Ce mécanisme répond exactement à **RG23** (`GUIDE_REGLES_GESTION.md`) côté 
 
 - `GUIDE_TECHNIQUE.md` — vue d'ensemble, notamment la section 3 (résumé de ce document).
 - `GUIDE_API_CONNEXION.md` — comment ces tables se remplissent et se vident via le réseau.
-- `MEMOIRE_CONTENU.md` §5.2 (dictionnaire de données) et §5.3 (règles de gestion RG01-RG24) — la justification métier de chaque colonne et contrainte.
+- `MEMOIRE_CONTENU.md` §5.2 (dictionnaire de données) et §5.3 (règles de gestion RG01-RG25) — la justification métier de chaque colonne et contrainte.

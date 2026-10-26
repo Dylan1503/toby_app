@@ -486,6 +486,61 @@ void main() {
     expect(find.byIcon(Icons.edit), findsNothing);
   });
 
+  testWidgets('adidy : un type verrouillé peut encore devenir de l\'argent',
+      (tester) async {
+    const type = TypeAdidy(
+      id: 1,
+      nom: 'Vola',
+      periodicite: 'annuel',
+      cible: 18250,
+      pourMpiandry: true,
+    );
+    final typeAdidy = FakeTypeAdidy([type])..editable = false;
+    await pumpScreen(
+      tester,
+      AdidyTypeDetailScreen(service: typeAdidy, type: type),
+    );
+
+    await tester.tap(find.text(Mg.adidyTypeMarkArgent));
+    await tester.pumpAndSettle();
+    expect(find.text(Mg.adidyTypeMarkArgentConfirmTitle), findsOneWidget);
+
+    await tester.tap(find.text(Mg.ok));
+    await tester.pumpAndSettle();
+
+    expect(typeAdidy.markedArgent, [1]);
+    // sans retour possible : le bouton disparaît, la fiche le signale.
+    expect(find.text(Mg.adidyTypeMarkArgent), findsNothing);
+    expect(find.text(Mg.adidyTypeArgent), findsOneWidget);
+  });
+
+  testWidgets('adidy : type en argent, le champ Singa disparaît',
+      (tester) async {
+    final typeAdidy = FakeTypeAdidy();
+    await pumpScreen(
+      tester,
+      AdidyTypeFormScreen(service: typeAdidy, pourMpiandry: true),
+    );
+    expect(find.widgetWithText(TextField, Mg.adidyTypeUnit), findsOneWidget);
+
+    await tester.tap(find.text(Mg.adidyTypeArgent));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, Mg.adidyTypeUnit), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyTypeName),
+      'Vola',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, Mg.adidyCible),
+      '10000',
+    );
+    await tester.tap(find.text(Mg.save));
+    await tester.pumpAndSettle();
+
+    expect(typeAdidy.createdEstArgent, [true]);
+  });
+
   testWidgets('adidy : esory un type depuis sa fiche (désactivation)',
       (tester) async {
     const type = TypeAdidy(
@@ -854,6 +909,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(entreeFinanciere.recordedFidirana, [50000.0]);
+  });
+
+  testWidgets('financement : une rentrée d\'adidy affiche son type et son payeur',
+      (tester) async {
+    final entreeFinanciere = FakeEntreeFinanciere(
+      const MaladeFinancementInfo(),
+      [
+        {
+          'montant': 5000,
+          'date': '2026-10-05',
+          'nom': null,
+          'motif': null,
+          'adidy_type': 'Vola',
+          'adidy_payeur': 'Rakoto Jean',
+        },
+      ],
+    );
+    await pumpScreen(tester, FidiranaScreen(service: entreeFinanciere));
+
+    expect(find.text('5000 Ar'), findsOneWidget);
+    expect(
+      find.text('05/10/2026 · ${Mg.fidiranaAdidy('Vola')} · Rakoto Jean'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

@@ -202,8 +202,44 @@ void main() {
     final body = receivedBodies.single;
     final e = (body['entree_financiere'] as List).single as Map;
     expect(e['malade_uuid'], isNull);
+    expect(e['versement_uuid'], isNull);
     expect(e['nom'], 'Rabe Paul');
     expect(e['motif'], 'Cotisation');
+  });
+
+  test('rentrée d\'un adidy en argent : envoyée avec versement_uuid', () async {
+    final typeId = await db.insertLocal('type_adidy', {
+      'nom': 'Vola',
+      'periodicite': 'annuel',
+      'cible': 1000,
+      'pour': 'mpiandry',
+      'actif': 1,
+      'est_argent': 1,
+    });
+    final versementId = await db.insertLocal('adidy_versement', {
+      'id_type_adidy': typeId,
+      'id_mpiandry': 1,
+      'montant': 500,
+      'date': '2026-09-28',
+    });
+    final versementUuid = (await (await db.database).query('adidy_versement',
+            where: 'id_versement = ?', whereArgs: [versementId]))
+        .single['uuid'];
+    await db.insertLocal('entree_financiere', {
+      'id_versement': versementId,
+      'montant': 500,
+      'date': '2026-09-28',
+    });
+
+    final service = serviceFor((_) => ok());
+    await service.push();
+
+    final body = receivedBodies.single;
+    final e = (body['entree_financiere'] as List).single as Map;
+    expect(e['versement_uuid'], versementUuid);
+    expect(e.containsKey('id_versement'), isFalse);
+    final t = (body['type_adidy'] as List).single as Map;
+    expect(t['est_argent'], 1);
   });
 
   test('échec : rien n\'est marqué synchronisé, l\'historique garde l\'échec',

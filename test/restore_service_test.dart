@@ -228,6 +228,63 @@ void main() {
     expect(entrees[1]['nom'], 'Rabe Paul');
   });
 
+  test('entree_financiere : versement_uuid résolu vers le nouvel id local',
+      () async {
+    await db.upsertMpiandry([
+      {'id_mpiandry': 1, 'num_carte': '1/100', 'nom': 'Rakoto', 'verrouiller': 1},
+    ]);
+    final body = emptyBody();
+    body['type_adidy'] = [
+      {
+        'uuid': 't-uuid',
+        'nom': 'Vola',
+        'periodicite': 'annuel',
+        'cible': 1000,
+        'cible_repetee': 0,
+        'est_argent': 1,
+        'pour': 'mpiandry',
+        'actif': 1,
+      },
+    ];
+    body['adidy_versement'] = [
+      {
+        'uuid': 'v-uuid',
+        'type_adidy_uuid': 't-uuid',
+        'id_mpiandry': 1,
+        'montant': 500,
+        'date': '2026-09-02',
+      },
+    ];
+    body['entree_financiere'] = [
+      {
+        'uuid': 'e-adidy',
+        'malade_uuid': null,
+        'versement_uuid': 'v-uuid',
+        'montant': 500,
+        'date': '2026-09-02',
+      },
+      {
+        // versement absent du serveur : la rentrée reste, sans lien.
+        'uuid': 'e-orpheline',
+        'malade_uuid': null,
+        'versement_uuid': 'inconnu',
+        'montant': 200,
+        'date': '2026-09-03',
+      },
+    ];
+    await serviceFor(body).restore();
+
+    final database = await db.database;
+    expect((await database.query('type_adidy')).single['est_argent'], 1);
+    final idVersement =
+        (await database.query('adidy_versement')).single['id_versement'];
+    final entrees = await database.query('entree_financiere', orderBy: 'uuid');
+    expect(entrees[0]['uuid'], 'e-adidy');
+    expect(entrees[0]['id_versement'], idVersement);
+    expect(entrees[1]['id_versement'], isNull);
+    expect(entrees[1]['montant'], 200);
+  });
+
   test('aucun id_toby configuré : ne fait rien, pas d\'appel réseau', () async {
     SharedPreferences.setMockInitialValues({});
     final noToby = SettingsStore(await SharedPreferences.getInstance());

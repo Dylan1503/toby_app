@@ -190,13 +190,28 @@ class EntreeFinanciereService {
     });
   }
 
-  /// Rentrées libres, les plus récentes d'abord.
+  /// Rentrées non liées à un malade, les plus récentes d'abord : rentrées
+  /// libres et adidy en argent. Pour ces dernières, `adidy_type` (nom du
+  /// type) et `adidy_payeur` (Mpiandry ou Fiangonana) sont lus par jointure
+  /// sur le versement, jamais recopiés dans la rentrée ; tous deux `null`
+  /// pour une rentrée libre.
   Future<List<Map<String, Object?>>> listFidirana() async {
     final database = await db.database;
-    return database.query(
-      'entree_financiere',
-      where: 'id_malade IS NULL',
-      orderBy: 'date DESC, id_entree DESC',
-    );
+    return database.rawQuery('''
+      SELECT e.*,
+        t.nom AS adidy_type,
+        CASE
+          WHEN v.id_mpiandry IS NOT NULL
+            THEN TRIM(COALESCE(m.nom, '') || ' ' || COALESCE(m.prenom, ''))
+          ELSE COALESCE(f.nom_fiangonana, f.nom)
+        END AS adidy_payeur
+      FROM entree_financiere e
+      LEFT JOIN adidy_versement v ON v.id_versement = e.id_versement
+      LEFT JOIN type_adidy t ON t.id_type_adidy = v.id_type_adidy
+      LEFT JOIN mpiandry m ON m.id_mpiandry = v.id_mpiandry
+      LEFT JOIN fiangonana f ON f.id_fiangonana = v.id_fiangonana
+      WHERE e.id_malade IS NULL
+      ORDER BY e.date DESC, e.id_entree DESC
+    ''');
   }
 }

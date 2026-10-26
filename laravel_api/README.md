@@ -325,6 +325,35 @@ appliqué via `->through()` sur la pagination de cette section uniquement —
 les autres sections n'ont que des dates sans heure, pas concernées. À
 recopier : `MobileDataController.php` et `toby-mobile.blade.php`.
 
+## Adidy en argent dans le Financement
+
+**2026-10-26** : ce qui avait été abandonné le 2026-10-07 (voir plus haut,
+faute de notion « ce type est de l'argent ») est maintenant en place. Un
+type d'adidy peut être marqué payé en Ariary (`est_argent`) ; chacun de ses
+versements crée sur le téléphone une rentrée `entree_financiere` liée par
+`versement_uuid` (une seule par versement, index UNIQUE), qui entre donc
+dans le solde, la liste des rentrées et la synchro comme un loyer. Le serveur
+ne calcule aucun solde : rien d'autre à changer que la liste des colonnes
+et le libellé de la page web.
+
+**Ordre de déploiement — serveur d'abord, application ensuite** : un
+téléphone à jour qui envoie vers un serveur pas encore mis à jour verrait
+`est_argent` et `versement_uuid` ignorés sans erreur (liste blanche
+`TABLES`), puis perdus à la prochaine restauration.
+
+1. Exécuter `adidy_argent.sql` (deux `ALTER TABLE`, aussi reportés à la fin
+   de `sync_tables.sql`).
+2. Recopier `SyncController.php` (`TABLES` : `est_argent`, `versement_uuid`).
+3. Recopier `MobileDataController.php` (« Vola niditra » : libellé
+   « Adidy — <type> » pour une rentrée issue d'un versement).
+4. Diffuser ensuite la nouvelle version de l'application.
+
+Point d'attention : un téléphone resté sur une **ancienne** version qui
+ferait « Restaurer » après l'étape 1 recevrait `est_argent` dans
+`type_adidy`, colonne inconnue de sa base locale — la restauration échouerait
+entièrement (transaction annulée, rien de perdu). Mettre l'application à jour
+sur ce téléphone avant de restaurer.
+
 ## À faire ensuite (non inclus)
 
 - **Photos d'identité du Toby** (le lieu/bâtiment, demandé par l'organisme d'accueil le 2026-10-20) : rien de codé. Demanderait un nouveau mécanisme d'envoi de fichiers binaires (`SyncService.push()` actuel ne transporte que du JSON structuré), un espace de stockage dédié côté serveur, et un choix à trancher sur leur prise en charge ou non par `SyncController::restore()`. Reporté faute de temps disponible en fin de stage.

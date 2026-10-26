@@ -134,11 +134,13 @@ class SyncService {
     if (table == 'entree_financiere') {
       // Le malade lié (loyer, droit d'admission) n'a pas forcément
       // d'identifiant serveur avant sa propre synchro : on envoie son uuid.
-      // Pas de lien pour une rentrée libre (id_malade NULL).
+      // Pas de lien pour une rentrée libre (id_malade NULL). Même chose pour
+      // le versement d'adidy en argent qui a créé la rentrée : son uuid.
       return db.database.then((d) => d.rawQuery('''
-        SELECT e.*, m.uuid AS malade_uuid
+        SELECT e.*, m.uuid AS malade_uuid, v.uuid AS versement_uuid
         FROM entree_financiere e
         LEFT JOIN malade m ON m.id_malade = e.id_malade
+        LEFT JOIN adidy_versement v ON v.id_versement = e.id_versement
         WHERE e.is_synced = 0
       '''));
     }

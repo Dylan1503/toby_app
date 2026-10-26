@@ -46,15 +46,18 @@ class SyncController extends Controller
             'date_debut', 'date_fin',
         ],
         'type_adidy' => [
-            'nom', 'unite', 'periodicite', 'cible', 'cible_repetee', 'pour', 'actif',
+            'nom', 'unite', 'periodicite', 'cible', 'cible_repetee', 'est_argent',
+            'pour', 'actif',
         ],
         'adidy_versement' => [
             'type_adidy_uuid', 'id_mpiandry', 'id_fiangonana', 'montant', 'date',
             'mois_concerne',
         ],
         'depense' => ['montant', 'motif', 'date'],
+        // versement_uuid : rentrée créée par un adidy en argent (NULL sinon).
         'entree_financiere' => [
-            'malade_uuid', 'mois_concerne', 'nom', 'motif', 'montant', 'date',
+            'malade_uuid', 'versement_uuid', 'mois_concerne', 'nom', 'motif',
+            'montant', 'date',
         ],
         'financement_config' => ['montant_loyer_mensuel', 'montant_droit_admission'],
     ];

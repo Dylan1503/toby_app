@@ -114,13 +114,19 @@ class MobileDataController extends Controller
         // le fait l'app elle-même (EntreeFinanciereService), voir MEMOIRE_CONTENU.md
         // (RG19-RG21) pour le détail de cette règle. ->through() applique cette
         // transformation après la pagination, sans casser les infos de page/total.
+        // versement_uuid renseigné : rentrée créée par un adidy en argent ; le
+        // nom du type se lit par jointure sur le versement (jamais recopié).
         $entreesFinancieres = DB::table('mobile_entree_financiere as e')
             ->leftJoin('mobile_malade as ma', 'ma.uuid', '=', 'e.malade_uuid')
+            ->leftJoin('mobile_adidy_versement as av', 'av.uuid', '=', 'e.versement_uuid')
+            ->leftJoin('mobile_type_adidy as tad', 'tad.uuid', '=', 'av.type_adidy_uuid')
             ->where('e.id_toby', $idToby)
             ->orderByDesc('e.date')
-            ->paginate(self::PER_PAGE, ['e.*', 'ma.nom as malade_nom'], 'ef')
+            ->paginate(self::PER_PAGE, ['e.*', 'ma.nom as malade_nom', 'tad.nom as adidy_type'], 'ef')
             ->through(function ($row) {
-                if ($row->malade_uuid === null) {
+                if ($row->versement_uuid !== null) {
+                    $row->type_label = 'Adidy — ' . ($row->adidy_type ?? '?');
+                } elseif ($row->malade_uuid === null) {
                     $row->type_label = 'Fidirana malalaka';
                 } elseif ($row->mois_concerne !== null) {
                     $row->type_label = 'Hofan-trano — ' . $row->mois_concerne;

@@ -132,6 +132,10 @@ class AdidyService {
   /// par défaut, jamais dans le futur). Pour un type mensuel, [moisConcerne]
   /// (1-12, le mois que ce versement couvre — pas forcément le mois de
   /// [date]) est obligatoire ; ignoré pour les autres périodicités.
+  ///
+  /// Type en argent ([TypeAdidy.estArgent]) : le versement crée aussi sa
+  /// rentrée dans `entree_financiere`, à la même [date] (le jour où l'argent
+  /// entre en caisse, pas le mois couvert), pour que le solde la compte.
   Future<void> _recordVersement({
     required int idTypeAdidy,
     required String idColumn,
@@ -155,12 +159,28 @@ class AdidyService {
       moisValue = '${currentYear()}-${moisConcerne.toString().padLeft(2, '0')}';
     }
 
-    await db.insertLocal('adidy_versement', {
-      'id_type_adidy': idTypeAdidy,
-      idColumn: id,
-      'montant': montant,
-      'date': d,
-      'mois_concerne': moisValue,
+    // Une seule transaction : une coupure entre les deux écritures laisserait
+    // sinon un versement en argent absent du solde.
+    final database = await db.database;
+    await database.transaction((txn) async {
+      final idVersement = await db.insertLocal(
+        'adidy_versement',
+        {
+          'id_type_adidy': idTypeAdidy,
+          idColumn: id,
+          'montant': montant,
+          'date': d,
+          'mois_concerne': moisValue,
+        },
+        txn: txn,
+      );
+      if (type?.estArgent ?? false) {
+        await db.insertLocal(
+          'entree_financiere',
+          {'id_versement': idVersement, 'montant': montant, 'date': d},
+          txn: txn,
+        );
+      }
     });
   }
 

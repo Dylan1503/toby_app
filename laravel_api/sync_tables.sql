@@ -280,6 +280,18 @@ CREATE TABLE mobile_financement_config (
   KEY idx_id_toby (id_toby)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 2026-10-26 : les adidy en argent alimentent le Financement. est_argent
+-- marque un type payé en Ariary ; chacun de ses versements crée sur le
+-- téléphone une rentrée liée par versement_uuid (UNIQUE : une seule rentrée
+-- par versement ; plusieurs NULL restent permis pour les autres rentrées).
+-- Mêmes commandes que adidy_argent.sql.
+ALTER TABLE mobile_type_adidy
+  ADD COLUMN est_argent TINYINT(1) NOT NULL DEFAULT 0 AFTER cible_repetee;
+
+ALTER TABLE mobile_entree_financiere
+  ADD COLUMN versement_uuid CHAR(36) NULL AFTER malade_uuid,
+  ADD UNIQUE KEY uq_versement_uuid (versement_uuid);
+
 CREATE TABLE mobile_dirigeant_toby (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   uuid CHAR(36) NOT NULL,

@@ -294,8 +294,10 @@ class FakeTypeAdidy extends TypeAdidyService {
   final created = <String>[];
   final createdFor = <bool>[]; // pourMpiandry reçu, un par création
   final createdCibleRepetee = <bool>[]; // cibleRepetee reçu, un par création
+  final createdEstArgent = <bool>[]; // estArgent reçu, un par création
   final updated = <String>[]; // noms modifiés
   final deactivated = <int>[]; // ids désactivés
+  final markedArgent = <int>[]; // ids passés en argent
 
   /// Simule le verrouillage (déjà des versements dessus) ; vrai par défaut.
   bool editable = true;
@@ -315,18 +317,21 @@ class FakeTypeAdidy extends TypeAdidyService {
     required bool pourMpiandry,
     String? unite,
     bool cibleRepetee = false,
+    bool estArgent = false,
   }) async {
     created.add(nom);
     createdFor.add(pourMpiandry);
     createdCibleRepetee.add(cibleRepetee);
+    createdEstArgent.add(estArgent);
     return TypeAdidy(
       id: 1,
       nom: nom,
       periodicite: periodicite,
       cible: cible,
       pourMpiandry: pourMpiandry,
-      unite: unite,
+      unite: estArgent ? uniteArgent : unite,
       cibleRepetee: cibleRepetee,
+      estArgent: estArgent,
     );
   }
 
@@ -345,6 +350,7 @@ class FakeTypeAdidy extends TypeAdidyService {
     required double cible,
     String? unite,
     bool cibleRepetee = false,
+    bool estArgent = false,
   }) async {
     if (!editable) throw const ScanException('verrouillé');
     updated.add(nom);
@@ -355,8 +361,30 @@ class FakeTypeAdidy extends TypeAdidyService {
       periodicite: periodicite,
       cible: cible,
       pourMpiandry: types[i].pourMpiandry,
-      unite: unite,
+      unite: estArgent ? uniteArgent : unite,
       cibleRepetee: cibleRepetee,
+      estArgent: estArgent,
+    );
+    types = [...types]..[i] = newType;
+    return newType;
+  }
+
+  /// Comme le vrai service : permis même verrouillé ([editable] faux).
+  @override
+  Future<TypeAdidy> markArgent(int id) async {
+    markedArgent.add(id);
+    final i = types.indexWhere((t) => t.id == id);
+    final t = types[i];
+    final newType = TypeAdidy(
+      id: t.id,
+      nom: t.nom,
+      periodicite: t.periodicite,
+      cible: t.cible,
+      pourMpiandry: t.pourMpiandry,
+      unite: uniteArgent,
+      actif: t.actif,
+      cibleRepetee: t.cibleRepetee,
+      estArgent: true,
     );
     types = [...types]..[i] = newType;
     return newType;
@@ -376,6 +404,7 @@ class FakeTypeAdidy extends TypeAdidyService {
         unite: types[i].unite,
         actif: false,
         cibleRepetee: types[i].cibleRepetee,
+        estArgent: types[i].estArgent,
       );
   }
 }

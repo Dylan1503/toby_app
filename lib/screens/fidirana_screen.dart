@@ -54,12 +54,17 @@ class _FidiranaScreenState extends State<FidiranaScreen> {
             itemBuilder: (_, i) {
               final r = rows[i];
               final montant = (r['montant'] as num).toStringAsFixed(0);
-              final nom = r['nom'] as String?;
-              final motif = r['motif'] as String?;
+              // Adidy en argent : pas de nom/motif saisis, on affiche le type
+              // et qui a payé (lus par jointure, voir `listFidirana`).
+              final adidyType = r['adidy_type'] as String?;
+              final nom = (r['nom'] ?? r['adidy_payeur']) as String?;
+              final motif = adidyType != null
+                  ? Mg.fidiranaAdidy(adidyType)
+                  : r['motif'] as String?;
               final subtitle = [
                 displayDay(r['date'] as String),
                 if (motif != null) motif,
-                if (nom != null) nom,
+                if (nom != null && nom.isNotEmpty) nom,
               ].join(' · ');
               return ListTile(
                 title: Text('$montant Ar'),

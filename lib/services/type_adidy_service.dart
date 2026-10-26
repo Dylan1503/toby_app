@@ -7,6 +7,9 @@ import '../l10n/mg.dart';
 /// mensuel peut en plus choisir [TypeAdidy.cibleRepetee].
 const adidyPeriodicites = <String>['journalier', 'mensuel', 'annuel'];
 
+/// Unité imposée à un type en argent : tout le Financement compte en Ariary.
+const uniteArgent = 'Ar';
+
 /// Type d'adidy configuré librement par un Toby (ex. « Vary », « Vola »,
 /// « Akoho »...), avec une cible tapée à la main par le gérant.
 class TypeAdidy {
@@ -19,6 +22,7 @@ class TypeAdidy {
     this.unite,
     this.actif = true,
     this.cibleRepetee = false,
+    this.estArgent = false,
   });
 
   factory TypeAdidy.fromRow(Map<String, Object?> r) => TypeAdidy(
@@ -30,6 +34,7 @@ class TypeAdidy {
         pourMpiandry: r['pour'] == 'mpiandry',
         actif: r['actif'] == 1,
         cibleRepetee: r['cible_repetee'] == 1,
+        estArgent: r['est_argent'] == 1,
       );
 
   final int id;
@@ -48,6 +53,11 @@ class TypeAdidy {
   /// seul). Faux par défaut : [cible] reste la somme annuelle cumulée (ex.
   /// 24 kg de vary, payés en plusieurs fois dans l'année).
   final bool cibleRepetee;
+
+  /// Type payé en Ariary : chaque versement entre aussi dans le Financement
+  /// du Toby (voir `AdidyService`). Les autres types (vary, akoho...) restent
+  /// de simples quantités, sans effet sur le solde.
+  final bool estArgent;
 }
 
 /// Les types d'adidy d'un Toby : chacun définit sa propre liste, sa propre
@@ -69,6 +79,7 @@ class TypeAdidyService {
     required bool pourMpiandry,
     String? unite,
     bool cibleRepetee = false,
+    bool estArgent = false,
   }) async {
     final name = nom.trim();
     if (name.isEmpty) throw const ScanException(Mg.adidyTypeNameRequired);
@@ -79,11 +90,12 @@ class TypeAdidyService {
 
     final id = await db.insertLocal('type_adidy', {
       'nom': name,
-      'unite': _clean(unite),
+      'unite': estArgent ? uniteArgent : _clean(unite),
       'periodicite': periodicite,
       'cible': cible,
       // une cible répétée n'a de sens que pour le mensuel.
       'cible_repetee': cibleRepetee && periodicite == 'mensuel' ? 1 : 0,
+      'est_argent': estArgent ? 1 : 0,
       'pour': pourMpiandry ? 'mpiandry' : 'fiangonana',
       'actif': 1,
     });
@@ -131,7 +143,8 @@ class TypeAdidyService {
   }
 
   /// Modifie un type pas encore utilisé. Remet la ligne à envoyer, même si
-  /// elle avait déjà été synchronisée.
+  /// elle avait déjà été synchronisée. [estArgent] peut encore changer dans
+  /// les deux sens ici : sans versement, aucune rentrée n'en dépend.
   Future<TypeAdidy> update({
     required int id,
     required String nom,
@@ -139,6 +152,7 @@ class TypeAdidyService {
     required double cible,
     String? unite,
     bool cibleRepetee = false,
+    bool estArgent = false,
   }) async {
     final name = nom.trim();
     if (name.isEmpty) throw const ScanException(Mg.adidyTypeNameRequired);
@@ -151,20 +165,41 @@ class TypeAdidyService {
     final changed = await database.rawUpdate('''
       UPDATE type_adidy SET
         nom = ?, unite = ?, periodicite = ?, cible = ?, cible_repetee = ?,
-        is_synced = 0
+        est_argent = ?, is_synced = 0
       WHERE id_type_adidy = ?
         AND NOT EXISTS (
           SELECT 1 FROM adidy_versement WHERE id_type_adidy = type_adidy.id_type_adidy
         )
     ''', [
       name,
-      _clean(unite),
+      estArgent ? uniteArgent : _clean(unite),
       periodicite,
       cible,
       cibleRepetee && periodicite == 'mensuel' ? 1 : 0,
+      estArgent ? 1 : 0,
       id,
     ]);
     if (changed == 0) throw const ScanException(Mg.adidyTypeLocked);
+    return (await find(id))!;
+  }
+
+  /// Marque un type comme payé en argent, même s'il a déjà des versements :
+  /// seule exception à [canEdit], car la cible ne change pas et le statut
+  /// « vita » des versements passés reste juste. Seuls les versements
+  /// suivants entrent dans le Financement : les anciens n'y sont pas
+  /// rattrapés, un gérant ayant pu les saisir déjà à la main en rentrée
+  /// libre (ils seraient alors comptés deux fois). Sans retour possible :
+  /// annuler supposerait de supprimer des rentrées peut-être déjà envoyées,
+  /// et la synchro ne transmet jamais de suppression. L'unité devient « Ar »
+  /// pour que les montants s'affichent comme ceux du Financement.
+  Future<TypeAdidy> markArgent(int id) async {
+    final database = await db.database;
+    await database.update(
+      'type_adidy',
+      {'est_argent': 1, 'unite': uniteArgent, 'is_synced': 0},
+      where: 'id_type_adidy = ?',
+      whereArgs: [id],
+    );
     return (await find(id))!;
   }
 

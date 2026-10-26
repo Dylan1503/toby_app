@@ -175,6 +175,13 @@ void main() {
             id_malade INTEGER PRIMARY KEY AUTOINCREMENT,
             uuid TEXT NOT NULL UNIQUE
           )''');
+        // Un vrai téléphone en v5 a toujours type_adidy (créée en v3) : la
+        // migration v8 y ajoute est_argent par ALTER TABLE.
+        await db.execute('''
+          CREATE TABLE type_adidy (
+            id_type_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE
+          )''');
         await db.execute('''
           CREATE TABLE entree_financiere (
             id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -200,7 +207,9 @@ void main() {
         (await database.rawQuery("PRAGMA table_info(entree_financiere)"))
             .map((c) => c['name']);
     expect(entreeCols, containsAll(['id_malade', 'mois_concerne', 'nom', 'motif']));
-    expect(entreeCols, isNot(contains('id_versement')));
+    // id_versement existe de nouveau, mais c'est celui de la v8 (recréé
+    // avec la table) : l'ancienne structure v5 (source...) a disparu.
+    expect(entreeCols, isNot(contains('source')));
     expect(entreeCols, isNot(contains('id_type_entree')));
 
     final configCols =
@@ -231,6 +240,12 @@ void main() {
         await db.execute('''
           CREATE TABLE malade (
             id_malade INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE
+          )''');
+        // Toujours présente sur un vrai téléphone en v6 (voir le cas v5).
+        await db.execute('''
+          CREATE TABLE type_adidy (
+            id_type_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
             uuid TEXT NOT NULL UNIQUE
           )''');
         await db.execute('''
@@ -270,6 +285,90 @@ void main() {
         (await database.rawQuery("PRAGMA table_info(entree_financiere)"))
             .map((c) => c['name']);
     expect(entreeCols, isNot(contains('id_type_entree')));
+
+    await database.close();
+  });
+
+  // v8 : adidy en argent. Un téléphone en v7 garde ses rentrées et ses
+  // types ; type_adidy reçoit est_argent (0 : aucun type existant ne devient
+  // argent tout seul), entree_financiere reçoit id_versement + son index
+  // UNIQUE (une seule rentrée par versement).
+  test('un téléphone déjà en v7 reçoit est_argent et id_versement sans rien perdre',
+      () async {
+    final path = inMemoryDatabasePath;
+
+    final old = await openDatabase(
+      path,
+      version: 7,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE type_adidy (
+            id_type_adidy INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            nom TEXT NOT NULL
+          )''');
+        await db.execute('''
+          CREATE TABLE adidy_versement (
+            id_versement INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            id_type_adidy INTEGER NOT NULL,
+            montant REAL NOT NULL,
+            date TEXT NOT NULL,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+        await db.execute('''
+          CREATE TABLE entree_financiere (
+            id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE,
+            id_malade INTEGER,
+            mois_concerne TEXT,
+            nom TEXT,
+            motif TEXT,
+            montant REAL NOT NULL,
+            date TEXT NOT NULL,
+            is_synced INTEGER NOT NULL DEFAULT 0
+          )''');
+        await db.insert('type_adidy', {'uuid': 't1', 'nom': 'Vola'});
+        await db.insert('entree_financiere', {
+          'uuid': 'e1',
+          'montant': 5000,
+          'date': '2026-10-01',
+          'is_synced': 1,
+        });
+      },
+    );
+    await old.close();
+
+    final db = DatabaseHelper(path: path);
+    final database = await db.database;
+
+    final type = (await database.query('type_adidy')).single;
+    expect(type['est_argent'], 0);
+
+    final entree = (await database.query('entree_financiere')).single;
+    expect(entree['montant'], 5000); // rien de perdu
+    expect(entree['id_versement'], isNull);
+
+    final indexes =
+        await database.rawQuery("PRAGMA index_list(entree_financiere)");
+    final versementIndex = indexes.singleWhere(
+        (i) => i['name'] == 'idx_entree_financiere_versement');
+    expect(versementIndex['unique'], 1);
+
+    await database.close();
+  });
+
+  test('une installation neuve a est_argent et id_versement', () async {
+    final db = DatabaseHelper(path: inMemoryDatabasePath);
+    final database = await db.database;
+
+    final typeCols = (await database.rawQuery("PRAGMA table_info(type_adidy)"))
+        .map((c) => c['name']);
+    expect(typeCols, contains('est_argent'));
+    final entreeCols =
+        (await database.rawQuery("PRAGMA table_info(entree_financiere)"))
+            .map((c) => c['name']);
+    expect(entreeCols, contains('id_versement'));
 
     await database.close();
   });

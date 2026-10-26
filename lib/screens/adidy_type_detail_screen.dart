@@ -28,6 +28,7 @@ class _AdidyTypeDetailScreenState extends State<AdidyTypeDetailScreen> {
   late TypeAdidy _type = widget.type;
   late Future<bool> _canEdit = widget.service.canEdit(_type.id);
   bool _removing = false;
+  bool _marking = false;
 
   Future<void> _edit() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -65,6 +66,37 @@ class _AdidyTypeDetailScreenState extends State<AdidyTypeDetailScreen> {
       ),
     );
     if (confirmed == true) _remove();
+  }
+
+  /// Passer en argent reste permis sur un type déjà utilisé (voir
+  /// `TypeAdidyService.markArgent`), mais sans retour : d'où la confirmation.
+  Future<void> _confirmMarkArgent() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(Mg.adidyTypeMarkArgentConfirmTitle),
+        content: const Text(Mg.adidyTypeMarkArgentConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text(Mg.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text(Mg.ok),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _marking = true);
+    try {
+      final updated = await widget.service.markArgent(_type.id);
+      if (!mounted) return;
+      setState(() => _type = updated);
+    } finally {
+      if (mounted) setState(() => _marking = false);
+    }
   }
 
   Future<void> _remove() async {
@@ -107,7 +139,19 @@ class _AdidyTypeDetailScreenState extends State<AdidyTypeDetailScreen> {
             '${t.cible.toStringAsFixed(0)}${t.unite == null ? '' : ' ${t.unite}'}',
           ),
           if (t.unite != null) InfoRow(Mg.adidyTypeUnit, t.unite),
+          if (t.estArgent) const InfoRow(Mg.adidyTypeArgent, Mg.yes),
           const SizedBox(height: 16),
+          if (!t.estArgent) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: BigButton(
+                label: Mg.adidyTypeMarkArgent,
+                filled: false,
+                onPressed: _marking ? null : _confirmMarkArgent,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: BigButton(

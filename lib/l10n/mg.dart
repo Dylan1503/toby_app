@@ -334,6 +334,14 @@ abstract final class Mg {
   static const adidyTypeRemoveConfirmBody =
       "Tsy ho hita intsony amin'ny lisitra sy ny skana ity karazana ity, "
       "fa ny tantaran'ny vola efa naloa tamin'ity dia mijanona daholo.";
+  // Type en argent : ses versements entrent aussi dans le Financement.
+  static const adidyTypeArgent = 'Vola (Ariary)';
+  static const adidyTypeMarkArgent = 'Ataovy vola (Ariary)';
+  static const adidyTypeMarkArgentConfirmTitle = 'Vola ve ity karazana ity?';
+  static const adidyTypeMarkArgentConfirmBody =
+      "Hiditra ho azy ao amin'ny Vola ny adidy haloa manomboka izao. "
+      "Tsy ampidirina ireo efa naloa teo aloha. "
+      "Tsy azo averina intsony izany.";
   static const adidyMontantInvalid = "Tsy maintsy mihoatra ny aotra ny vola/entana";
   static const adidyDateFuture = "Tsy azo ho amin'ny hoavy ny daty";
   static const adidyScanTitle = 'Adidin\'ny mpiandry';
@@ -406,6 +414,7 @@ abstract final class Mg {
   static const fidiranaMontant = 'Vola *';
   static const fidiranaNom = 'Avy amin\'iza (tsy voatery)';
   static const fidiranaMotif = "Anton'ny fidirana (tsy voatery)";
+  static String fidiranaAdidy(String type) => 'Adidy : $type';
 
   static const depenseTitle = 'Fandaniana';
   static const newDepense = 'Fandaniana vaovao';

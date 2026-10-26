@@ -328,6 +328,7 @@ La méthode 2TUP et la notation UML utilisées ici suivent les principes génér
 | adidy_cible | Cible visée | N | Cumulée sur l'année, sauf cas suivant |
 | adidy_cible_repetee | Indique si la cible mensuelle se répète chaque mois | N (0/1) | Mensuel uniquement ; chaque mois jugé seul plutôt que sommé |
 | adidy_actif | Indique si le type est toujours proposé | N (0/1) | Passe à 0 à la « suppression » (désactivation), jamais supprimé |
+| adidy_est_argent | Indique si le type est payé en argent (Ariary) | N (0/1) | Unité alors fixée à « Ar » ; chaque versement crée une rentrée financière (RG25) |
 | adidy_versement_montant | Montant ou quantité versée | N | |
 | adidy_versement_date | Date réelle du paiement | D | |
 | adidy_versement_mois_concerne | Mois couvert par le versement | AN (`AAAA-MM`) | Types mensuels uniquement ; distinct de la date réelle de paiement |
@@ -337,6 +338,7 @@ La méthode 2TUP et la notation UML utilisées ici suivent les principes génér
 | entree_financiere_nom | Qui a versé (rentrée libre) | A | Facultatif, rentrées libres uniquement |
 | entree_financiere_motif | Pourquoi (rentrée libre) | AN | Facultatif, rentrées libres uniquement |
 | entree_financiere_montant | Montant de l'entrée | N | |
+| entree_financiere_versement | Versement d'Adidy à l'origine de l'entrée | N | Renseigné seulement pour un Adidy en argent ; unique (une entrée par versement) |
 | depense_motif | Motif de la dépense | AN | |
 | depense_montant | Montant de la dépense | N | |
 | tantara_anarana / tantara_niorenana / ... | Fiche d'histoire du Toby | AN | Une seule fiche par Toby (créée puis toujours mise à jour) |
@@ -366,7 +368,7 @@ La méthode 2TUP et la notation UML utilisées ici suivent les principes génér
 - **RG11** : En cas d'échec réseau lors de la synchronisation, l'application retente automatiquement l'envoi à délai croissant, jusqu'à un nombre limité de tentatives.
 - **RG12** : Un Mpiandry et une Fiangonana ne sont pas la propriété d'un Toby en particulier : ce sont des données de référence rattachées au Sinoda, consultées par tous les Toby de ce Sinoda.
 - **RG13** : Chaque Mpiandry ou Fiangonana verse son Adidy dans un seul Toby, par convention sociale propre à la FJKM ; aucune détection technique de doublon inter-Toby n'est nécessaire, un téléphone ne voyant jamais les données d'un autre Toby.
-- **RG14** : Un type d'Adidy peut être modifié librement tant qu'aucun versement n'a été enregistré dessus ; dès le premier versement, il devient verrouillé (nom, unité, périodicité et cible figés), car les versements déjà faits sont jugés par rapport à la cible au moment de leur saisie, sans historique de cible.
+- **RG14** : Un type d'Adidy peut être modifié librement tant qu'aucun versement n'a été enregistré dessus ; dès le premier versement, il devient verrouillé (nom, unité, périodicité et cible figés), car les versements déjà faits sont jugés par rapport à la cible au moment de leur saisie, sans historique de cible. Seule exception : un type verrouillé peut encore être déclaré « payé en argent » (RG25), ce qui ne change pas sa cible.
 - **RG15** : Aucune donnée personnelle du gérant du Toby n'est stockée par l'application ; l'accès repose sur la possession physique du téléphone, rattaché une fois pour toutes à un seul Toby.
 - **RG16** : La suppression d'un type d'Adidy est toujours une désactivation (`actif = 0`), jamais une suppression physique : l'historique de ses versements reste intact, seul le type cesse d'apparaître dans les listes et d'être proposé au scan.
 - **RG17** : Pour un type d'Adidy mensuel, chaque versement précise le mois qu'il couvre (`mois_concerne`), indépendamment de sa date réelle de paiement — un versement effectué en mars peut régulariser le mois de janvier.
@@ -377,6 +379,7 @@ La méthode 2TUP et la notation UML utilisées ici suivent les principes génér
 - **RG22** : Un malade reste modifiable tant qu'il est présent (date de sortie non renseignée) ; un bien permanent reste toujours modifiable ; un bien non permanent reste modifiable tant qu'il n'a pas été repris ; une formation reste modifiable tant qu'elle n'a pas commencé — passé ce point, chacun est verrouillé en modification (mais jamais supprimable).
 - **RG23** : La restauration des données déjà synchronisées par ce Toby est un geste manuel et répétable sans risque de doublon : chaque table est réconciliée par son `uuid`, à l'exception du Birao (7 postes fixes, réconciliés par poste) et des tables dont la clé étrangère pointe vers un enregistrement lui-même recréé localement lors de la restauration (jointure par `uuid`, résolue en nouvel identifiant local).
 - **RG24** : Un versement de loyer peut être inférieur au montant mensuel configuré (paiement en plusieurs fois, un mois n'est considéré réglé qu'une fois la somme de ses versements atteignant ce montant), mais pas supérieur au double de ce montant — une limite haute, et non une égalité stricte, pour permettre une avance ou un dépassement raisonnable tout en détectant une erreur de saisie manifeste (ex. un zéro de trop).
+- **RG25** : Un type d'Adidy peut être déclaré payé en argent (Ariary). Chaque versement d'un tel type est alors aussi une rentrée du Financement du Toby, à la date réelle du paiement (et non au mois couvert), enregistrée en même temps que le versement et une seule fois par versement. Un type déjà utilisé peut être déclaré « argent » après coup, mais sans retour possible, et seuls ses versements suivants entrent dans le Financement : les anciens ne sont pas repris, pour ne pas compter deux fois un Adidy déjà saisi à la main en rentrée libre.
 
 ### 5.4. Représentation et spécialisation des besoins
 

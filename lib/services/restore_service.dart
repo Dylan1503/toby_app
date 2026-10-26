@@ -166,13 +166,20 @@ class RestoreService {
     final rows = (rowsJson as List?) ?? const [];
     if (rows.isEmpty) return 0;
     final maladeIds = await _uuidToId(txn, 'malade', 'id_malade');
+    // adidy_versement est restaurée avant (voir `restore`) : ses nouveaux
+    // ids locaux sont déjà connus. Versement introuvable : la rentrée est
+    // gardée sans lien, elle compte toujours dans le solde (l'argent a bien
+    // été reçu).
+    final versementIds = await _uuidToId(txn, 'adidy_versement', 'id_versement');
     var count = 0;
     for (final row in rows) {
       final r = Map<String, Object?>.from(row as Map);
       final maladeUuid = r['malade_uuid'];
+      final versementUuid = r['versement_uuid'];
       final values = {
         'uuid': r['uuid'],
         'id_malade': maladeUuid == null ? null : maladeIds[maladeUuid],
+        'id_versement': versementUuid == null ? null : versementIds[versementUuid],
         'mois_concerne': r['mois_concerne'],
         'nom': r['nom'],
         'motif': r['motif'],

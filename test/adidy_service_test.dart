@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:toby_app/database/database_helper.dart';
 import 'package:toby_app/services/adidy_service.dart';
+import 'package:toby_app/services/entree_financiere_service.dart';
+import 'package:toby_app/services/financement_summary_service.dart';
 import 'package:toby_app/services/presence_service.dart';
 import 'package:toby_app/services/type_adidy_service.dart';
 
@@ -330,6 +332,133 @@ void main() {
         await service.searchFiangonana('Analakely', numSinoda: 20),
         isEmpty,
       );
+    });
+  });
+
+  group('adidy en argent : alimente le Financement', () {
+    Future<List<Map<String, Object?>>> entrees() async =>
+        (await db.database).query('entree_financiere');
+
+    test('chaque versement crée sa rentrée, à la date du paiement', () async {
+      final vola = await types.create(
+        nom: 'Vola',
+        periodicite: 'mensuel',
+        cible: 1000,
+        pourMpiandry: true,
+        estArgent: true,
+      );
+      // payé le 5 octobre pour le mois de janvier : la caisse bouge en octobre.
+      await service.recordVersementMpiandry(
+        idTypeAdidy: vola.id,
+        idMpiandry: 1,
+        montant: 1000,
+        date: DateTime(2026, 10, 5),
+        moisConcerne: 1,
+      );
+
+      final versement =
+          (await (await db.database).query('adidy_versement')).single;
+      final entree = (await entrees()).single;
+      expect(entree['id_versement'], versement['id_versement']);
+      expect(entree['montant'], 1000);
+      expect(entree['date'], '2026-10-05');
+      expect(entree['id_malade'], isNull);
+      expect(entree['mois_concerne'], isNull);
+      expect(await db.unsynced('entree_financiere'), hasLength(1));
+    });
+
+    test('le solde compte le versement une seule fois', () async {
+      final vola = await types.create(
+        nom: 'Vola',
+        periodicite: 'annuel',
+        cible: 5000,
+        pourMpiandry: true,
+        estArgent: true,
+      );
+      await service.recordVersementMpiandry(
+          idTypeAdidy: vola.id, idMpiandry: 1, montant: 2000);
+      await service.recordVersementMpiandry(
+          idTypeAdidy: vola.id, idMpiandry: 2, montant: 500);
+
+      final summary = await FinancementSummaryService(db, clock: () => now)
+          .summary(FinancementPeriod.tout);
+      expect(summary.totalRentrees, 2500);
+    });
+
+    test('un type qui n\'est pas de l\'argent ne touche pas au Financement',
+        () async {
+      final vary = await types.create(
+        nom: 'Vary',
+        unite: 'kg',
+        periodicite: 'annuel',
+        cible: 24,
+        pourMpiandry: true,
+      );
+      await service.recordVersementMpiandry(
+          idTypeAdidy: vary.id, idMpiandry: 1, montant: 5);
+
+      expect(await entrees(), isEmpty);
+    });
+
+    test('une seule rentrée possible par versement (index UNIQUE)', () async {
+      final vola = await types.create(
+        nom: 'Vola',
+        periodicite: 'annuel',
+        cible: 5000,
+        pourMpiandry: true,
+        estArgent: true,
+      );
+      await service.recordVersementMpiandry(
+          idTypeAdidy: vola.id, idMpiandry: 1, montant: 2000);
+      final idVersement = (await entrees()).single['id_versement'];
+
+      await expectLater(
+        db.insertLocal('entree_financiere', {
+          'id_versement': idVersement,
+          'montant': 2000,
+          'date': '2026-10-06',
+        }),
+        throwsA(isA<DatabaseException>()),
+      );
+    });
+
+    test('type marqué argent après coup : seuls les versements suivants comptent',
+        () async {
+      final vola = await types.create(
+        nom: 'Vola',
+        periodicite: 'annuel',
+        cible: 5000,
+        pourMpiandry: true,
+      );
+      await service.recordVersementMpiandry(
+          idTypeAdidy: vola.id, idMpiandry: 1, montant: 300);
+
+      await types.markArgent(vola.id);
+      await service.recordVersementMpiandry(
+          idTypeAdidy: vola.id, idMpiandry: 1, montant: 700);
+
+      final rows = await entrees();
+      expect(rows, hasLength(1)); // l'ancien versement n'est pas rattrapé
+      expect(rows.single['montant'], 700);
+    });
+
+    test('Fiangonana : la rentrée apparaît dans la liste avec type et payeur',
+        () async {
+      final vola = await types.create(
+        nom: 'Vola fanampiana',
+        periodicite: 'annuel',
+        cible: 100000,
+        pourMpiandry: false,
+        estArgent: true,
+      );
+      await service.recordVersementFiangonana(
+          idTypeAdidy: vola.id, idFiangonana: 1, montant: 40000);
+
+      final list = await EntreeFinanciereService(db, clock: () => now)
+          .listFidirana();
+      expect(list.single['adidy_type'], 'Vola fanampiana');
+      expect(list.single['adidy_payeur'], 'FJKM Analakely');
+      expect(list.single['montant'], 40000);
     });
   });
 }

@@ -66,10 +66,16 @@ class DatabaseHelper {
   // principe que toby_tantara) remplace les types liés à un malade par deux
   // montants facultatifs et fixes : loyer mensuel et droit d'admission —
   // un Toby qui ne remplit ni l'un ni l'autre n'a simplement rien à suivre.
+  // v8 : les adidy en argent alimentent le Financement. type_adidy.est_argent
+  // marque un type payé en Ariary ; chacun de ses versements crée, dans la
+  // même transaction, sa rentrée dans entree_financiere
+  // (entree_financiere.id_versement, UNIQUE : une seule rentrée par
+  // versement, jamais comptée deux fois). Le solde ne somme toujours que
+  // entree_financiere, jamais adidy_versement.
   // Toute nouvelle table doit être créée à la fois dans _onCreate (nouvelle
   // installation) et dans _onUpgrade (téléphone qui avait déjà la base) :
   // _onCreate seul ne s'exécute jamais sur une base existante.
-  static const _dbVersion = 7;
+  static const _dbVersion = 8;
 
   final String? path;
   Database? _db;
@@ -123,8 +129,27 @@ class DatabaseHelper {
       batch.execute('DROP TABLE IF EXISTS financement_config');
       _createFinancementTables(batch);
     }
+    // oldVersion < 3 : type_adidy vient d'être créée par _createAdidyTables,
+    // qui inclut déjà est_argent — ALTER ferait doublon.
+    if (oldVersion >= 3 && oldVersion < 8) {
+      batch.execute(
+          'ALTER TABLE type_adidy ADD COLUMN est_argent INTEGER NOT NULL DEFAULT 0');
+    }
+    // oldVersion < 7 : entree_financiere vient d'être recréée par
+    // _createFinancementTables, avec id_versement et son index. SQLite
+    // n'accepte pas UNIQUE dans un ADD COLUMN : l'unicité passe par l'index.
+    if (oldVersion >= 7 && oldVersion < 8) {
+      batch.execute('ALTER TABLE entree_financiere '
+          'ADD COLUMN id_versement INTEGER REFERENCES adidy_versement(id_versement)');
+      batch.execute(_entreeVersementIndex);
+    }
     await batch.commit(noResult: true);
   }
+
+  /// Une seule rentrée par versement d'adidy (plusieurs NULL restent permis :
+  /// loyers, droits d'admission et rentrées libres n'ont pas de versement).
+  static const _entreeVersementIndex = 'CREATE UNIQUE INDEX '
+      'idx_entree_financiere_versement ON entree_financiere(id_versement)';
 
   Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
@@ -361,6 +386,7 @@ class DatabaseHelper {
           CHECK (periodicite IN ('journalier', 'mensuel', 'annuel')),
         cible REAL NOT NULL,
         cible_repetee INTEGER NOT NULL DEFAULT 0,
+        est_argent INTEGER NOT NULL DEFAULT 0,
         pour TEXT NOT NULL CHECK (pour IN ('mpiandry', 'fiangonana')),
         actif INTEGER NOT NULL DEFAULT 1,
         is_synced INTEGER NOT NULL DEFAULT 0
@@ -389,6 +415,8 @@ class DatabaseHelper {
   /// - droit d'admission (id_malade seul) : payé une fois.
   /// - rentrée libre (id_malade NULL) : don, cotisation... avec nom (qui) et
   ///   motif (pourquoi), tous deux facultatifs.
+  /// - adidy en argent (v8, id_versement renseigné) : créée automatiquement
+  ///   avec son versement ; le type et le payeur se lisent par jointure.
   /// `financement_config` est la fiche unique par Toby (comme toby_tantara)
   /// qui fixe si ce Toby fait payer un loyer et/ou un droit d'admission, et
   /// combien — les deux facultatifs, pour les Toby qui ne font payer personne.
@@ -407,6 +435,7 @@ class DatabaseHelper {
         id_entree INTEGER PRIMARY KEY AUTOINCREMENT,
         uuid TEXT NOT NULL UNIQUE,
         id_malade INTEGER REFERENCES malade(id_malade),
+        id_versement INTEGER REFERENCES adidy_versement(id_versement),
         mois_concerne TEXT,
         nom TEXT,
         motif TEXT,
@@ -414,6 +443,7 @@ class DatabaseHelper {
         date TEXT NOT NULL,
         is_synced INTEGER NOT NULL DEFAULT 0
       )''');
+    batch.execute(_entreeVersementIndex);
   }
 
   // ---------- Données de référence (téléchargées) ----------
@@ -485,9 +515,15 @@ class DatabaseHelper {
   // ---------- Écriture locale générique ----------
 
   /// Insère dans une table synchronisable : fixe `uuid` et `is_synced = 0`.
-  Future<int> insertLocal(String table, Map<String, Object?> values) async {
+  /// [txn] : pour écrire plusieurs lignes liées en un seul tout ou rien (ex.
+  /// un versement d'adidy en argent et sa rentrée du Financement).
+  Future<int> insertLocal(
+    String table,
+    Map<String, Object?> values, {
+    DatabaseExecutor? txn,
+  }) async {
     assert(syncTables.contains(table));
-    final db = await database;
+    final db = txn ?? await database;
     return db.insert(table, {
       ...values,
       'uuid': newUuid(),

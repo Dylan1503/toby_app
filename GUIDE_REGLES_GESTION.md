@@ -1,6 +1,6 @@
-# Guide approfondi — Les règles de gestion (RG01 à RG24), avec le code exact
+# Guide approfondi — Les règles de gestion (RG01 à RG25), avec le code exact
 
-> `MEMOIRE_CONTENU.md` §5.3 liste ces 23 règles pour la partie analyse du mémoire. Ici, pour chacune, le **code précis** qui l'applique — pour pouvoir répondre « oui, et voilà où c'est écrit » si le jury demande à voir.
+> `MEMOIRE_CONTENU.md` §5.3 liste ces 25 règles pour la partie analyse du mémoire. Ici, pour chacune, le **code précis** qui l'applique — pour pouvoir répondre « oui, et voilà où c'est écrit » si le jury demande à voir.
 
 ---
 
@@ -98,7 +98,7 @@ Dans chaque cas, `changed == 0` → `ScanException` (`sickLocked`, `goodLocked`,
 
 ## Adidy (RG14, RG16, RG17, RG18)
 
-**RG14 — Verrouillage dès le premier versement.** `TypeAdidyService.canEdit(id)` interroge s'il existe au moins un `adidy_versement` pour ce type ; `update()` refuse si `canEdit` renvoie faux.
+**RG14 — Verrouillage dès le premier versement.** `TypeAdidyService.canEdit(id)` interroge s'il existe au moins un `adidy_versement` pour ce type ; `update()` refuse si `canEdit` renvoie faux. Seule exception : `markArgent(id)` (RG25), permis même sur un type verrouillé puisqu'il ne touche pas à la cible.
 
 **RG16 — Désactivation, jamais suppression.** `TypeAdidyService.deactivate(id)` :
 ```dart
@@ -112,7 +112,7 @@ Jamais de `DELETE`. Les versements déjà enregistrés restent intacts et consul
 
 ---
 
-## Financement (RG19, RG20, RG21, RG24)
+## Financement (RG19, RG20, RG21, RG24, RG25)
 
 **RG19 — Loyer/droit facultatifs.** `financement_config.montant_loyer_mensuel`/`montant_droit_admission` sont tous deux `REAL` **nullable** (`GUIDE_BASE_DE_DONNEES.md` §3.3) — aucune contrainte `NOT NULL`. Un Toby qui laisse les deux vides ne fait payer personne, sans ligne supplémentaire à créer pour l'exprimer.
 
@@ -121,6 +121,8 @@ Jamais de `DELETE`. Les versements déjà enregistrés restent intacts et consul
 **RG21 — Rentrée libre directe.** `EntreeFinanciereService.recordFidirana(...)` insère directement avec `nom`/`motif` facultatifs — **aucune** création de catégorie au préalable, à l'inverse de l'Adidy qui exige un `TypeAdidy` créé d'abord. C'est précisément la simplification apportée en v7 du schéma (voir `GUIDE_BASE_DE_DONNEES.md` §5) après retour d'usage réel.
 
 **RG24 — Montant du loyer plafonné, pas figé.** Trouvée en discutant du projet, pas présente dès la conception : `EntreeFinanciereService.recordLoyer()` ne comparait le montant saisi à rien — un versement de 400 000 Ar passait sans erreur pour un loyer configuré à 20 000 Ar. Corrigé **sans imposer d'égalité stricte** (un versement partiel, inférieur au montant mensuel, reste un cas normal — paiement en plusieurs fois, voir `LoyerProgress.monthsDone`) : seul un montant `> montantLoyerMensuel * 2` est refusé (`ScanException(Mg.loyerMontantTropEleve(...))`), pour attraper une faute de frappe manifeste sans bloquer une avance ou un dépassement raisonnable.
+
+**RG25 — Adidy en argent = rentrée du Financement.** `type_adidy.est_argent` (0/1). Pour un tel type, `AdidyService._recordVersement` écrit le versement **et** sa ligne `entree_financiere` (`id_versement`, même `montant`, même `date` — la date réelle du paiement, pas `mois_concerne`) dans **une seule transaction** (`database.transaction` + `insertLocal(..., txn: txn)`). Pas de double comptage possible : le solde (`FinancementSummaryService`) ne somme que `entree_financiere`, jamais `adidy_versement`, et un index UNIQUE sur `entree_financiere.id_versement` interdit une deuxième rentrée pour le même versement. `TypeAdidyService.markArgent(id)` déclare un type déjà utilisé comme argent, sans retour possible (une rentrée déjà envoyée ne peut pas être supprimée côté serveur) et sans reprise des anciens versements (ils ont pu être saisis à la main en rentrée libre).
 
 ---
 
@@ -143,6 +145,7 @@ Jamais de `DELETE`. Les versements déjà enregistrés restent intacts et consul
 | RG12, RG13 | `lib/database/database_helper.dart` (schéma `mpiandry`/`fiangonana`) |
 | RG14, RG16 | `lib/services/type_adidy_service.dart` |
 | RG17, RG18 | `lib/services/adidy_service.dart` |
+| RG25 | `lib/services/adidy_service.dart`, `lib/services/type_adidy_service.dart` (`markArgent`), `lib/database/database_helper.dart` (index UNIQUE) |
 | RG19, RG20, RG21, RG24 | `lib/services/financement_config_service.dart`, `lib/services/entree_financiere_service.dart` |
 | RG15 | Absence de table/écran (voir ci-dessus) |
 

@@ -32,6 +32,7 @@ class _AdidyTypeFormScreenState extends State<AdidyTypeFormScreen> {
       TextEditingController(text: widget.existing?.cible.toStringAsFixed(0));
   late String _periodicite =
       widget.existing?.periodicite ?? adidyPeriodicites.first;
+  late bool _estArgent = widget.existing?.estArgent ?? false;
   bool _saving = false;
   String? _error;
 
@@ -62,6 +63,7 @@ class _AdidyTypeFormScreenState extends State<AdidyTypeFormScreen> {
           // mensuel = toujours une cible qui se répète chaque mois (ex. 1
           // akoho/mois), jamais une somme annuelle cumulée.
           cibleRepetee: _periodicite == 'mensuel',
+          estArgent: _estArgent,
         );
       } else {
         await widget.service.update(
@@ -71,6 +73,7 @@ class _AdidyTypeFormScreenState extends State<AdidyTypeFormScreen> {
           periodicite: _periodicite,
           cible: cible,
           cibleRepetee: _periodicite == 'mensuel',
+          estArgent: _estArgent,
         );
       }
       if (!mounted) return;
@@ -101,11 +104,21 @@ class _AdidyTypeFormScreenState extends State<AdidyTypeFormScreen> {
             decoration: const InputDecoration(labelText: Mg.adidyTypeName),
           ),
           _gap,
-          TextField(
-            controller: _unite,
-            decoration: const InputDecoration(labelText: Mg.adidyTypeUnit),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(Mg.adidyTypeArgent),
+            value: _estArgent,
+            onChanged: (v) => setState(() => _estArgent = v),
           ),
-          _gap,
+          // En argent, l'unité est toujours « Ar » (fixée par le service) :
+          // rien à taper.
+          if (!_estArgent) ...[
+            TextField(
+              controller: _unite,
+              decoration: const InputDecoration(labelText: Mg.adidyTypeUnit),
+            ),
+            _gap,
+          ],
           DropdownButtonFormField<String>(
             initialValue: _periodicite,
             isExpanded: true,

@@ -61,7 +61,7 @@ Chaque table locale destinée à être envoyée porte deux colonnes :
 
 ### Le schéma évolue par versions
 
-`_dbVersion` (actuellement **7**) + `_onCreate` (nouvelle installation) + `_onUpgrade` (téléphone déjà utilisé, migre sans perte de données). **Règle absolue à chaque changement de schéma : toute nouvelle table/colonne doit être ajoutée aux deux**, sinon un téléphone qui a déjà l'app ne la reçoit jamais (seul `_onCreate` s'exécute sur une base neuve).
+`_dbVersion` (actuellement **8**) + `_onCreate` (nouvelle installation) + `_onUpgrade` (téléphone déjà utilisé, migre sans perte de données). **Règle absolue à chaque changement de schéma : toute nouvelle table/colonne doit être ajoutée aux deux**, sinon un téléphone qui a déjà l'app ne la reçoit jamais (seul `_onCreate` s'exécute sur une base neuve).
 
 ### Méthodes génériques réutilisées par (presque) tous les services
 
@@ -86,7 +86,7 @@ Chaque service prend `DatabaseHelper db` (et parfois `ApiClient api`, `SettingsS
 | `MaladeService` | Créer/modifier un malade (verrouillé dès la sortie), `recordSortie`, listes filtrées présents/sortis. |
 | `BienService` | Biens permanents et non permanents (dons), `recordReprise` pour un don repris par son donateur. |
 | `TypeAdidyService` | Types de contribution (Mpiandry ou Fiangonana) ; `canEdit` refuse la modification dès qu'un versement existe ; `deactivate` ne supprime jamais, juste `actif = 0`. |
-| `AdidyService` | Enregistre les versements (`recordVersementMpiandry`/`recordVersementFiangonana`), calcule la progression vers la cible (`progressForMpiandry`/`progressForFiangonana`). S'appuie sur `TypeAdidyService` (champ `types`, injecté). |
+| `AdidyService` | Enregistre les versements (`recordVersementMpiandry`/`recordVersementFiangonana`), calcule la progression vers la cible (`progressForMpiandry`/`progressForFiangonana`). S'appuie sur `TypeAdidyService` (champ `types`, injecté). Pour un type en argent (`est_argent`), écrit aussi la rentrée du Financement dans la même transaction (RG25). |
 | `FinancementConfigService` | La fiche unique « loyer mensuel / droit d'admission » du Toby. |
 | `EntreeFinanciereService` | Loyer et droit d'admission d'un malade (`recordLoyer`, `recordDroitAdmission`) + rentrées libres (`recordFidirana`). S'appuie sur `FinancementConfigService`. |
 | `DepenseService` | Dépenses du Toby, simple création + liste. |
@@ -210,5 +210,5 @@ L'architecture orientée services (plutôt qu'un modèle de domaine riche) exist
 
 ## 11. Pour aller plus loin
 
-- **`MEMOIRE_CONTENU.md`** — tous les diagrammes UML (cas d'utilisation, séquence, classes), les règles de gestion numérotées (RG01 à RG24), le dictionnaire de données complet. C'est le document à relire pour expliquer le *pourquoi* des choix de conception.
+- **`MEMOIRE_CONTENU.md`** — tous les diagrammes UML (cas d'utilisation, séquence, classes), les règles de gestion numérotées (RG01 à RG25), le dictionnaire de données complet. C'est le document à relire pour expliquer le *pourquoi* des choix de conception.
 - **`CLAUDE.md`** — le journal détaillé, daté, de chaque décision, bug trouvé et correctif, y compris ceux évoqués ici en une ligne. À consulter si une section de ce guide te semble trop résumée.
