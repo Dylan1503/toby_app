@@ -134,6 +134,16 @@ class EntreeFinanciereService {
     if (!bounds.contains(moisConcerne)) {
       throw const ScanException(Mg.entreeMonthOutOfRange);
     }
+    // Pas une égalité stricte : un versement partiel (moins que le loyer
+    // mensuel) est un cas normal (paiement en plusieurs fois, voir
+    // LoyerProgress.monthsDone). Seul un montant anormalement élevé (plus du
+    // double du loyer configuré) est refusé, pour attraper une faute de
+    // frappe (ex. 400000 tapé au lieu de 40000) sans bloquer un vrai
+    // dépassement raisonnable (pourboire, avance...).
+    final montantMensuel = (await config.get())?.montantLoyerMensuel;
+    if (montantMensuel != null && montant > montantMensuel * 2) {
+      throw ScanException(Mg.loyerMontantTropEleve(montantMensuel.toStringAsFixed(0)));
+    }
     await db.insertLocal('entree_financiere', {
       'id_malade': malade.id,
       'mois_concerne': moisConcerne,

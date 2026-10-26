@@ -236,7 +236,7 @@ Future<void> checkIn(MpiandryScan scan, {DateTime? now}) async {
 }
 ```
 - `database.transaction((txn) async { ... })` : **tout** ce bloc s'exécute comme une seule unité atomique — important ici parce qu'on **revérifie** (RG02) qu'aucune présence ouverte n'existe **juste avant** d'insérer, à l'intérieur de la même transaction, pour éviter qu'un scan presque simultané (rare, mais possible) ne crée deux présences ouvertes.
-- `txn.insert('presence_mpiandry', {...})` : la vraie écriture. `uuid: newUuid()` (RG09, identité stable pour la synchronisation — `GUIDE_BASE_DE_DONNEES.md` §5), `id_mpiandry: scan.id`, `date_entree: _stamp(now)` (horodatage UTC, voir ci-dessous), `is_synced: 0` (pas encore envoyée au serveur).
+- `txn.insert('presence_mpiandry', {...})` : la vraie écriture. `uuid: newUuid()` (RG09, identité stable pour la synchronisation — `GUIDE_BASE_DE_DONNEES.md` §6), `id_mpiandry: scan.id`, `date_entree: _stamp(now)` (horodatage UTC, voir ci-dessous), `is_synced: 0` (pas encore envoyée au serveur).
 - `_stamp` :
   ```dart
   String _stamp(DateTime? now) => (now ?? DateTime.now()).toUtc().toIso8601String();

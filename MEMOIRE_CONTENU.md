@@ -376,6 +376,7 @@ La méthode 2TUP et la notation UML utilisées ici suivent les principes génér
 - **RG21** : Une rentrée financière libre (don, cotisation) s'enregistre directement avec un nom et un motif facultatifs, sans création préalable d'une catégorie — à l'identique d'une dépense.
 - **RG22** : Un malade reste modifiable tant qu'il est présent (date de sortie non renseignée) ; un bien permanent reste toujours modifiable ; un bien non permanent reste modifiable tant qu'il n'a pas été repris ; une formation reste modifiable tant qu'elle n'a pas commencé — passé ce point, chacun est verrouillé en modification (mais jamais supprimable).
 - **RG23** : La restauration des données déjà synchronisées par ce Toby est un geste manuel et répétable sans risque de doublon : chaque table est réconciliée par son `uuid`, à l'exception du Birao (7 postes fixes, réconciliés par poste) et des tables dont la clé étrangère pointe vers un enregistrement lui-même recréé localement lors de la restauration (jointure par `uuid`, résolue en nouvel identifiant local).
+- **RG24** : Un versement de loyer peut être inférieur au montant mensuel configuré (paiement en plusieurs fois, un mois n'est considéré réglé qu'une fois la somme de ses versements atteignant ce montant), mais pas supérieur au double de ce montant — une limite haute, et non une égalité stricte, pour permettre une avance ou un dépassement raisonnable tout en détectant une erreur de saisie manifeste (ex. un zéro de trop).
 
 ### 5.4. Représentation et spécialisation des besoins
 

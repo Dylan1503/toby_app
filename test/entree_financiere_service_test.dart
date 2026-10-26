@@ -107,6 +107,24 @@ void main() {
       );
     });
 
+    test('montant anormalement élevé (faute de frappe) : refusé', () async {
+      await config.save(montantLoyerMensuel: 20000);
+      final m = await malade(entree: DateTime(2026, 6, 20));
+      await expectLater(
+        service.recordLoyer(malade: m, montant: 400000, moisConcerne: '2026-06'),
+        throwsA(isA<ScanException>()),
+      );
+    });
+
+    test('jusqu\'au double du loyer configuré : accepté (avance, pourboire...)',
+        () async {
+      await config.save(montantLoyerMensuel: 20000);
+      final m = await malade(entree: DateTime(2026, 6, 20));
+      await service.recordLoyer(malade: m, montant: 40000, moisConcerne: '2026-06');
+
+      expect((await service.progressForMalade(m)).loyer!.parMois['2026-06'], 40000);
+    });
+
     test(
         'un versement reste possible après la sortie, pour régulariser un mois du séjour',
         () async {

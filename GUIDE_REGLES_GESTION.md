@@ -1,4 +1,4 @@
-# Guide approfondi — Les règles de gestion (RG01 à RG23), avec le code exact
+# Guide approfondi — Les règles de gestion (RG01 à RG24), avec le code exact
 
 > `MEMOIRE_CONTENU.md` §5.3 liste ces 23 règles pour la partie analyse du mémoire. Ici, pour chacune, le **code précis** qui l'applique — pour pouvoir répondre « oui, et voilà où c'est écrit » si le jury demande à voir.
 
@@ -76,7 +76,7 @@ Dans chaque cas, `changed == 0` → `ScanException` (`sickLocked`, `goodLocked`,
 
 ## Synchronisation (RG09, RG10, RG11, RG23)
 
-**RG09 — `uuid` anti-doublon.** `DatabaseHelper.insertLocal()` attribue un `uuid` (`newUuid()`) à la création ; côté serveur, `SyncController::receive()` fait `updateOrInsert(['uuid' => ...], $data)`. Détail complet : `GUIDE_API_CONNEXION.md` §4, `GUIDE_BASE_DE_DONNEES.md` §5.
+**RG09 — `uuid` anti-doublon.** `DatabaseHelper.insertLocal()` attribue un `uuid` (`newUuid()`) à la création ; côté serveur, `SyncController::receive()` fait `updateOrInsert(['uuid' => ...], $data)`. Détail complet : `GUIDE_API_CONNEXION.md` §4, `GUIDE_BASE_DE_DONNEES.md` §6.
 
 **RG10 — Tout ou rien.** `SyncController::receive()` : `DB::beginTransaction()` … `DB::commit()` / `DB::rollBack()` dans le `catch`. Côté téléphone, `SyncService.push()` n'appelle `db.markSynced(table, uuids)` **qu'après** une réponse `200` du serveur pour **tout** le lot — un échec HTTP ne marque rien.
 
@@ -112,13 +112,15 @@ Jamais de `DELETE`. Les versements déjà enregistrés restent intacts et consul
 
 ---
 
-## Financement (RG19, RG20, RG21)
+## Financement (RG19, RG20, RG21, RG24)
 
 **RG19 — Loyer/droit facultatifs.** `financement_config.montant_loyer_mensuel`/`montant_droit_admission` sont tous deux `REAL` **nullable** (`GUIDE_BASE_DE_DONNEES.md` §3.3) — aucune contrainte `NOT NULL`. Un Toby qui laisse les deux vides ne fait payer personne, sans ligne supplémentaire à créer pour l'exprimer.
 
 **RG20 — Borné par le séjour réel, pas l'année civile.** `EntreeFinanciereService` calcule les mois de loyer dus à partir de `malade.dateEntree` jusqu'à `malade.dateSortie` **ou** aujourd'hui s'il est encore présent — jamais du 1er janvier au 31 décembre. Un mois resté impayé reste réglable même après la sortie du malade (pas de verrouillage de `entree_financiere` lié au statut du malade).
 
-**RG21 — Rentrée libre directe.** `EntreeFinanciereService.recordFidirana(...)` insère directement avec `nom`/`motif` facultatifs — **aucune** création de catégorie au préalable, à l'inverse de l'Adidy qui exige un `TypeAdidy` créé d'abord. C'est précisément la simplification apportée en v7 du schéma (voir `GUIDE_BASE_DE_DONNEES.md` §4) après retour d'usage réel.
+**RG21 — Rentrée libre directe.** `EntreeFinanciereService.recordFidirana(...)` insère directement avec `nom`/`motif` facultatifs — **aucune** création de catégorie au préalable, à l'inverse de l'Adidy qui exige un `TypeAdidy` créé d'abord. C'est précisément la simplification apportée en v7 du schéma (voir `GUIDE_BASE_DE_DONNEES.md` §5) après retour d'usage réel.
+
+**RG24 — Montant du loyer plafonné, pas figé.** Trouvée en discutant du projet, pas présente dès la conception : `EntreeFinanciereService.recordLoyer()` ne comparait le montant saisi à rien — un versement de 400 000 Ar passait sans erreur pour un loyer configuré à 20 000 Ar. Corrigé **sans imposer d'égalité stricte** (un versement partiel, inférieur au montant mensuel, reste un cas normal — paiement en plusieurs fois, voir `LoyerProgress.monthsDone`) : seul un montant `> montantLoyerMensuel * 2` est refusé (`ScanException(Mg.loyerMontantTropEleve(...))`), pour attraper une faute de frappe manifeste sans bloquer une avance ou un dépassement raisonnable.
 
 ---
 
@@ -141,7 +143,7 @@ Jamais de `DELETE`. Les versements déjà enregistrés restent intacts et consul
 | RG12, RG13 | `lib/database/database_helper.dart` (schéma `mpiandry`/`fiangonana`) |
 | RG14, RG16 | `lib/services/type_adidy_service.dart` |
 | RG17, RG18 | `lib/services/adidy_service.dart` |
-| RG19, RG20, RG21 | `lib/services/financement_config_service.dart`, `lib/services/entree_financiere_service.dart` |
+| RG19, RG20, RG21, RG24 | `lib/services/financement_config_service.dart`, `lib/services/entree_financiere_service.dart` |
 | RG15 | Absence de table/écran (voir ci-dessus) |
 
 ---

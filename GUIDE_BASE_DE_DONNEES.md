@@ -128,6 +128,23 @@ CREATE TABLE type_adidy (
 )
 ```
 
+**Chaque colonne, en détail** (`lib/services/type_adidy_service.dart`) :
+
+| Colonne | Sens | Remarque |
+|---|---|---|
+| `id_type_adidy` | Clé primaire locale, auto-incrémentée | N'a aucun sens côté serveur — purement interne au téléphone, jamais envoyée telle quelle (voir `GUIDE_BASE_DE_DONNEES.md` §7.2 : c'est l'`uuid` qui circule). |
+| `uuid` | Identité stable pour la synchronisation | Anti-doublon (RG09), généré une fois à la création (`insertLocal`). |
+| `nom` | Nom du type, texte libre choisi par le gérant | Ex. « Vary », « Vola », « Akoho ». Obligatoire (`NOT NULL` en base **et** vérifié dans `create()`/`update()` — `ScanException(Mg.adidyTypeNameRequired)` si vide après `trim()`). |
+| `unite` | Unité de mesure, facultative | Ex. « kg », « Ar ». Purement informative, n'intervient dans **aucun** calcul de progression. |
+| `periodicite` | Rythme de la contribution | `'journalier'` / `'mensuel'` / `'annuel'` — contrainte par `CHECK` en base **et** par `adidyPeriodicites.contains(periodicite)` côté Dart. Purement informative elle aussi (le suivi reste une somme annuelle cumulée, sauf cas `cible_repetee` ci-dessous) — ça ne déclenche aucune alerte, aucun rappel. |
+| `cible` | Objectif visé | Doit être `> 0` (vérifié dans `create()`/`update()`, `ScanException(Mg.adidyCibleInvalid)` sinon — le `NOT NULL` seul en base n'empêcherait pas un `0` ou un négatif). Cumulée sur l'année, sauf si `cible_repetee = 1`. |
+| `cible_repetee` | 0/1 — la cible se répète chaque mois au lieu d'être une somme annuelle | **N'a de sens que si `periodicite = 'mensuel'`** (RG18) — mais rien dans le schéma ne l'impose : c'est une règle **uniquement applicative**, pas une contrainte SQL. La preuve, dans `create()` et `update()` : `cibleRepetee && periodicite == 'mensuel' ? 1 : 0` — même si on passait `cibleRepetee: true` avec une périodicité `'annuel'`, le code le réécrit silencieusement en `0` avant d'écrire en base. Un bon exemple de règle de gestion imposée par le **code**, pas par le **schéma**, à l'inverse du `CHECK (id_mpiandry IS NULL OR id_fiangonana IS NULL)` vu plus bas pour `adidy_versement`. |
+| `pour` | Destinataire : `'mpiandry'` ou `'fiangonana'` | Contrainte par `CHECK` en base. Un type est **soit** pour les Mpiandry, **soit** pour les Fiangonana, jamais les deux — deux listes totalement séparées (`TypeAdidyService.list(pourMpiandry: ...)`). |
+| `actif` | 0/1 — le type est-il encore proposé | RG16 : `deactivate()` ne fait **jamais** de `DELETE`, seulement `UPDATE ... SET actif = 0`. Un type désactivé disparaît des listes (`list(activeOnly: true)`, le défaut) et du scan, mais son historique de versements reste intact et consultable (`list(activeOnly: false)`). Le commentaire du code précise même *pourquoi* un vrai `DELETE` serait de toute façon refusé : la contrainte `adidy_versement.id_type_adidy REFERENCES type_adidy(...)` bloquerait la suppression d'un type déjà utilisé. |
+| `is_synced` | Standard à toutes les tables synchronisables | Voir §5. Repassé à `0` par `update()`/`deactivate()`, même si la ligne avait déjà été envoyée. |
+
+Et `canEdit(idTypeAdidy)` (RG14) n'est pas une colonne mais mérite d'être cité ici : un simple `SELECT COUNT(*) FROM adidy_versement WHERE id_type_adidy = ?` — s'il existe ne serait-ce qu'un seul versement, `update()` échoue (`WHERE ... AND NOT EXISTS (...)` dans la requête SQL elle-même, pas juste une vérification Dart avant) et lève `ScanException(Mg.adidyTypeLocked)`.
+
 ```sql
 CREATE TABLE adidy_versement (
   id_versement INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -190,7 +207,45 @@ Pourquoi `is_synced = 1` dès le départ, et pas `0` ? Parce qu'une ligne **enco
 
 ---
 
-## 4. L'historique des versions (v1 → v7) — une vraie leçon de migration
+## 4. Distinctions à ne pas confondre entre tables proches
+
+Plusieurs paires de tables se ressemblent par leur nom ou leur sujet, mais répondent à des questions différentes. Mal les distinguer est une source fréquente d'erreur de compréhension — voici chaque paire, clairement opposée.
+
+### 4.1. `type_adidy` vs `adidy_versement` — le catalogue, et les paiements
+
+`type_adidy` est **la configuration** : une ligne par type de contribution que le Toby a décidé de suivre (« Vary », « Vola »...), avec son unité, sa périodicité, sa cible. `adidy_versement` est **le journal des paiements réels** : une ligne par versement effectivement fait, avec son propre montant et sa propre date, qui pointe vers le type auquel il se rattache (`id_type_adidy`). Un type peut exister sans aucun versement (cible définie, personne n'a encore payé) ; un versement n'existe jamais sans son type (`NOT NULL REFERENCES`).
+
+*Type = « quoi suivre, et jusqu'où » (configuré une fois). Versement = « qui a payé combien, et quand » (une ligne par paiement).*
+
+### 4.2. `financement_config` vs `entree_financiere` — le tarif, et les encaissements
+
+Exactement le même principe que 4.1, appliqué au Financement. `financement_config` est **une fiche unique** par Toby : juste deux montants facultatifs (loyer mensuel, droit d'admission) — le tarif, s'il y en a un. `entree_financiere` est **le journal des encaissements réels** : une ligne par paiement reçu (loyer d'un mois précis, droit d'admission, ou don libre), avec son propre montant tapé à la main. Pour le loyer uniquement, un garde-fou existe (RG24, `GUIDE_REGLES_GESTION.md`) : un montant inférieur au tarif est normal (paiement en plusieurs fois), mais un montant supérieur au double est refusé — sans imposer d'égalité stricte avec le tarif configuré.
+
+*Config = « combien devrait-on payer » (un tarif, configuré une fois). Entrée = « qu'est-ce qui a été payé, concrètement » (l'historique réel, une ligne par encaissement).*
+
+### 4.3. `birao` vs `dirigeant_toby` — la composition actuelle, et l'historique complet
+
+Les deux parlent des responsables du Toby, mais pas de la même chose. `birao` a **toujours exactement 7 lignes** (une par poste fixe, pré-créées dès l'installation, jamais ajoutées ni supprimées) et ne montre que **qui occupe chaque poste en ce moment** — la remplacer, c'est juste écraser `anarana`/`contact` sur la ligne du poste concerné (`BiraoService.update(poste, ...)`), sans garder trace du précédent titulaire. `dirigeant_toby`, à l'inverse, **accumule une ligne par mandat**, avec `date_debut`/`date_fin` : tous les dirigeants passés et le ou les dirigeants actuels (`date_fin IS NULL`) y restent visibles pour toujours.
+
+Le commentaire du code le dit explicitement : *« Une même personne peut aussi être membre du Birao : les deux listes n'ont aucun lien technique entre elles »* — une personne peut très bien apparaître dans les deux tables à la fois, sans qu'aucune colonne ne les relie.
+
+*Birao = « qui occupe chaque poste fixe, là maintenant » (7 lignes, toujours remplacées). Dirigeant = « qui a dirigé le Toby, et quand » (l'historique complet, une ligne par mandat, jamais effacée).*
+
+### 4.4. `bien_permanent` vs `bien_non_permanent` — ce qui reste, et ce qu'on pourrait reprendre
+
+`bien_permanent` (matériel acheté ou possédé durablement par le Toby) **reste toujours modifiable** (RG22 — aucune clause de verrouillage dans son `UPDATE`) et n'a pas de notion de sortie : une fois là, il y reste. `bien_non_permanent` (un don) a un donateur (`nom_donateur`) et peut être **« repris »** par lui (`date_sortie` posée, RG08) — et devient alors verrouillé en modification, comme un malade sorti.
+
+*Permanent = la propriété du Toby, jamais repris, toujours modifiable. Non permanent = un don, modifiable tant qu'il n'a pas été repris par son donateur, verrouillé ensuite.*
+
+### 4.5. `presence_mpiandry` vs `presence_formation` — présent au Toby, et présent à une formation
+
+`presence_mpiandry` suit la présence **générale** d'un Mpiandry au Toby (RG02/RG03) : une entrée, puis une sortie sur la même ligne, un seul séjour ouvert à la fois. `presence_formation` suit sa présence **à une formation précise** (RG04/RG05) : un simple scan, une date, pas d'entrée/sortie à apparier — et ça n'a aucun lien avec le fait qu'il soit par ailleurs « présent » au Toby au sens de `presence_mpiandry` (un Mpiandry pourrait en théorie assister à une formation un jour où il n'a pas scanné son entrée générale).
+
+*Mpiandry = présence générale au Toby, un séjour à la fois (entrée + sortie). Formation = présence ponctuelle à une session précise, indépendante du séjour général.*
+
+---
+
+## 5. L'historique des versions (v1 → v7) — une vraie leçon de migration
 
 `_dbVersion = 7` aujourd'hui. Chaque montée de version est gérée dans `_onUpgrade(db, oldVersion, newVersion)`, qui compare `oldVersion` à chaque palier :
 
@@ -214,7 +269,7 @@ Avec `PRAGMA foreign_keys = ON` actif, supprimer la table parente en premier aur
 
 ---
 
-## 5. Le mécanisme anti-doublon, en détail
+## 6. Le mécanisme anti-doublon, en détail
 
 ### `uuid` : généré une fois, jamais régénéré
 
@@ -253,7 +308,73 @@ Future<void> _upsert(String table, String pk, List<Map<String, Object?>> rows) a
 
 ---
 
-## 6. Questions probables de soutenance — réponses courtes
+## 7. Les jointures (`JOIN`)
+
+La plupart des requêtes du projet n'ont pas besoin de jointure (`DatabaseHelper` ne fait que des `WHERE` simples sur une seule table). Il existe cependant **6 vraies jointures SQL**, dans 3 fichiers, pour **deux raisons différentes** — à bien distinguer si on te pose la question.
+
+### 7.1. Jointures pour l'affichage : retrouver un nom à partir d'un id
+
+Les tables locales (`presence_mpiandry`, `presence_formation`) ne stockent que `id_mpiandry`, un entier — jamais le nom du Mpiandry. Pour l'afficher à l'écran, il faut joindre avec la table de référence `mpiandry` téléchargée (§3.1).
+
+**`PresenceService.currentlyPresent()`** (`lib/services/presence_service.dart`) :
+```sql
+SELECT p.id_presence, p.date_entree, m.nom, m.prenom, m.num_carte, m.nom_fiangonana
+FROM presence_mpiandry p
+JOIN mpiandry m ON m.id_mpiandry = p.id_mpiandry
+WHERE p.date_sortie IS NULL
+ORDER BY p.date_entree DESC
+```
+
+**`PresenceService.history()`** : même jointure, sans le `WHERE` (tous les séjours, pas seulement les présents).
+
+**`FormationService.attendance()`** (`lib/services/formation_service.dart`) :
+```sql
+SELECT p.id_presence, p.date, m.nom, m.prenom, m.num_carte, m.nom_fiangonana
+FROM presence_formation p
+JOIN mpiandry m ON m.id_mpiandry = p.id_mpiandry
+WHERE p.id_formation = ?
+ORDER BY p.date DESC, p.id_presence DESC
+```
+
+Dans les trois cas, `JOIN` simple (pas `LEFT JOIN`) : `id_mpiandry` est `NOT NULL` dans ces deux tables (§3.2), une présence sans Mpiandry n'a jamais de sens — pas besoin de prévoir le cas où la jointure ne trouverait rien.
+
+### 7.2. Jointures pour l'envoi : résoudre un id local en `uuid`
+
+Trois autres jointures, dans `SyncService._pendingRows()` (`lib/services/sync_service.dart`), répondent à un problème différent : quand une ligne « enfant » référence une ligne « parente » par son **id local** (ex. `presence_formation.id_formation`), cet id n'a **aucun sens côté serveur** si la formation elle-même n'a pas encore été envoyée — le serveur ne connaît que des `uuid`, jamais les ids auto-incrémentés du téléphone. Il faut donc remplacer l'id local par l'`uuid` de la ligne parente **au moment de l'envoi** :
+
+```sql
+-- presence_formation : résout id_formation -> formation_uuid
+SELECT pf.*, f.uuid AS formation_uuid
+FROM presence_formation pf
+JOIN formation f ON f.id_formation = pf.id_formation
+WHERE pf.is_synced = 0
+```
+```sql
+-- adidy_versement : résout id_type_adidy -> type_adidy_uuid
+SELECT v.*, t.uuid AS type_adidy_uuid
+FROM adidy_versement v
+JOIN type_adidy t ON t.id_type_adidy = v.id_type_adidy
+WHERE v.is_synced = 0
+```
+```sql
+-- entree_financiere : résout id_malade -> malade_uuid (LEFT JOIN : facultatif)
+SELECT e.*, m.uuid AS malade_uuid
+FROM entree_financiere e
+LEFT JOIN malade m ON m.id_malade = e.id_malade
+WHERE e.is_synced = 0
+```
+
+**Pourquoi un `LEFT JOIN` seulement pour la dernière** : `entree_financiere.id_malade` est **nullable** (RG21 — une rentrée libre, type don ou cotisation, n'est liée à aucun malade, voir `GUIDE_REGLES_GESTION.md`). Un `JOIN` normal (« inner join ») aurait **fait disparaître ces rentrées libres du résultat entier**, puisqu'il ne garde que les lignes où la jointure trouve une correspondance des deux côtés — une rentrée sans malade n'en trouve aucune. `LEFT JOIN` garde la ligne `entree_financiere` même quand il n'y a rien à joindre côté `malade`, et `malade_uuid` vaut simplement `NULL` dans ce cas. `presence_formation.id_formation` et `adidy_versement.id_type_adidy`, eux, sont `NOT NULL` (§3.2/3.3) — un `JOIN` simple suffit, pas de risque de perdre une ligne.
+
+Ce mécanisme répond exactement à **RG23** (`GUIDE_REGLES_GESTION.md`) côté envoi ; `RestoreService` doit faire le travail inverse à la restauration (retrouver l'id local à partir de l'`uuid` reçu).
+
+### 7.3. Et côté serveur ?
+
+`laravel_api/MobileDataController.php` (la page de consultation web) fait le même genre de jointures, mais en SQL Laravel/MySQL plutôt qu'en SQLite, et vers les tables serveur `s_mpiandry`/`s_fiangonana` plutôt que vers `mpiandry`/`fiangonana` locales — même logique, bases différentes. Détail complet dans `GUIDE_TECHNIQUE.md` §9.
+
+---
+
+## 8. Questions probables de soutenance — réponses courtes
 
 - **« Pourquoi SQLite et pas un fichier JSON/texte brut ? »** — Besoin de requêtes (filtrer, trier, chercher par carte), de contraintes d'intégrité (`UNIQUE`, `CHECK`, `REFERENCES`) vérifiées par le moteur lui-même, et d'un format transposable depuis le schéma MySQL du serveur — un fichier plat n'offre rien de tout ça.
 - **« Que se passe-t-il si on désinstalle l'app ? »** — Le fichier `toby.db` est supprimé avec elle (stockage privé de l'app) ; tout ce qui n'a pas encore été envoyé au serveur est perdu. C'est précisément pour ce scénario que la **restauration** existe (`GUIDE_API_CONNEXION.md` §4) — mais seulement pour ce qui a déjà été synchronisé au moins une fois.
@@ -266,4 +387,4 @@ Future<void> _upsert(String table, String pk, List<Map<String, Object?>> rows) a
 
 - `GUIDE_TECHNIQUE.md` — vue d'ensemble, notamment la section 3 (résumé de ce document).
 - `GUIDE_API_CONNEXION.md` — comment ces tables se remplissent et se vident via le réseau.
-- `MEMOIRE_CONTENU.md` §5.2 (dictionnaire de données) et §5.3 (règles de gestion RG01-RG23) — la justification métier de chaque colonne et contrainte.
+- `MEMOIRE_CONTENU.md` §5.2 (dictionnaire de données) et §5.3 (règles de gestion RG01-RG24) — la justification métier de chaque colonne et contrainte.

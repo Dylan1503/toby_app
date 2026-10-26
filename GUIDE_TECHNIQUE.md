@@ -210,5 +210,5 @@ L'architecture orientée services (plutôt qu'un modèle de domaine riche) exist
 
 ## 11. Pour aller plus loin
 
-- **`MEMOIRE_CONTENU.md`** — tous les diagrammes UML (cas d'utilisation, séquence, classes), les règles de gestion numérotées (RG01 à RG23), le dictionnaire de données complet. C'est le document à relire pour expliquer le *pourquoi* des choix de conception.
+- **`MEMOIRE_CONTENU.md`** — tous les diagrammes UML (cas d'utilisation, séquence, classes), les règles de gestion numérotées (RG01 à RG24), le dictionnaire de données complet. C'est le document à relire pour expliquer le *pourquoi* des choix de conception.
 - **`CLAUDE.md`** — le journal détaillé, daté, de chaque décision, bug trouvé et correctif, y compris ceux évoqués ici en une ligne. À consulter si une section de ce guide te semble trop résumée.

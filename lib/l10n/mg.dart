@@ -415,6 +415,8 @@ abstract final class Mg {
   static const depenseDate = 'Daty';
   static const financementMontantInvalid =
       'Tsy maintsy mihoatra ny aotra ny vola';
+  static String loyerMontantTropEleve(String montantMensuel) =>
+      "Mihoatra be loatra noho ny hofan-trano voafaritra ($montantMensuel Ar) ny vola nalefa.";
 
   static const financementBalance = 'Vola sisa';
   static const financementTotalRentrees = "Fitambaran'ny fidirana";
