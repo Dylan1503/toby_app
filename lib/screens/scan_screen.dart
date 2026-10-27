@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -40,7 +42,8 @@ class ScanScreen extends StatefulWidget {
 class _ScanScreenState extends State<ScanScreen> {
   final _controller = MobileScannerController(
     formats: const [BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.noDuplicates,
+    detectionSpeed: DetectionSpeed.normal,
+    detectionTimeoutMs: 500,
   );
 
   /// Vrai pendant qu'un scan est traité : ignore les nouvelles détections.
@@ -49,8 +52,25 @@ class _ScanScreenState extends State<ScanScreen> {
   /// Court délai après chaque scan pour ne pas relire la même carte.
   DateTime _ignoreUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Résultat affiché en bandeau en bas de l'écran (remplace un `SnackBar` :
+  /// au-dessus de l'aperçu caméra — un `SurfaceView` natif hors du pipeline
+  /// de rendu normal de Flutter — un `SnackBar` reste parfois bloqué à
+  /// l'écran indéfiniment sur ce téléphone, son minuteur de fermeture ne se
+  /// déclenchant jamais tant qu'aucun geste n'arrive ailleurs à l'écran ;
+  /// reproduit et diagnostiqué sur le téléphone de test le 2026-10-26 — deux
+  /// correctifs côté caméra (couper puis reprendre la capture, réduire la
+  /// vitesse d'analyse) n'ont rien changé, donc le souci n'est pas la charge
+  /// de la caméra mais le `SnackBar` lui-même. Un bandeau ordinaire, fermé
+  /// par `setState` comme le reste de l'écran (déjà fiable : compteurs,
+  /// listes…), contourne le problème plutôt que d'en dépendre.
+  String? _resultText;
+  bool _resultIsError = false;
+  Future<void> Function()? _resultUndo;
+  Timer? _resultTimer;
+
   @override
   void dispose() {
+    _resultTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -97,42 +117,34 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   void _message(ScanResult result) {
-    if (!mounted) return;
     final undo = result.undo;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(result.message),
-        duration: const Duration(seconds: 7),
-        action: undo == null
-            ? null
-            : SnackBarAction(
-                label: Mg.undo,
-                onPressed: () async {
-                  await undo();
-                  _snack(Mg.undone);
-                },
-              ),
-      ));
-  }
-
-  void _snack(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    _showResult(
+      result.message,
+      undo: undo == null
+          ? null
+          : () async {
+              await undo();
+              _showResult(Mg.undone);
+            },
+    );
   }
 
   void _error(String text) {
     HapticFeedback.heavyImpact();
+    _showResult(text, isError: true);
+  }
+
+  void _showResult(String text, {bool isError = false, Future<void> Function()? undo}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(text),
-        duration: const Duration(seconds: 7),
-        backgroundColor: Theme.of(context).colorScheme.error,
-      ));
+    _resultTimer?.cancel();
+    setState(() {
+      _resultText = text;
+      _resultIsError = isError;
+      _resultUndo = undo;
+    });
+    _resultTimer = Timer(const Duration(seconds: 7), () {
+      if (mounted) setState(() => _resultText = null);
+    });
   }
 
   @override
@@ -181,6 +193,18 @@ class _ScanScreenState extends State<ScanScreen> {
                     ),
                   ),
                 ),
+                if (_resultText != null)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    child: _ResultBanner(
+                      text: _resultText!,
+                      isError: _resultIsError,
+                      undoLabel: _resultUndo == null ? null : Mg.undo,
+                      onUndo: _resultUndo,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -211,6 +235,56 @@ class _ScanScreenState extends State<ScanScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Reprend l'apparence du `SnackBarThemeData` (voir `theme.dart`) sans
+/// utiliser `SnackBar`/`ScaffoldMessenger` — voir le commentaire sur
+/// `_resultText` dans [_ScanScreenState] pour pourquoi.
+class _ResultBanner extends StatelessWidget {
+  const _ResultBanner({
+    required this.text,
+    required this.isError,
+    this.undoLabel,
+    this.onUndo,
+  });
+
+  final String text;
+  final bool isError;
+  final String? undoLabel;
+  final Future<void> Function()? onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final snackTheme = Theme.of(context).snackBarTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: isError ? scheme.error : snackTheme.backgroundColor,
+      elevation: 6,
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                style: snackTheme.contentTextStyle
+                    ?.copyWith(color: isError ? scheme.onError : null),
+              ),
+            ),
+            if (undoLabel != null && onUndo != null)
+              TextButton(
+                onPressed: onUndo,
+                child: Text(
+                  undoLabel!,
+                  style: TextStyle(color: snackTheme.actionTextColor),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

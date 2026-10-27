@@ -830,6 +830,7 @@ classDiagram
         cibleRepetee
         pour
         actif
+        estArgent
     }
     class AdidyVersement {
         idVersement
@@ -909,11 +910,12 @@ classDiagram
     Mpiandry "0..1" -- "*" AdidyVersement : verse
     Fiangonana "0..1" -- "*" AdidyVersement : verse
     Malade "0..1" -- "*" EntreeFinanciere : couvre
+    AdidyVersement "0..1" -- "0..1" EntreeFinanciere : génère
 ```
 
 Notation : le losange plein (`*--`) marque une **composition** — la partie n'existe pas indépendamment de son tout (ex. un `Birao` ou une `Formation` n'ont aucun sens hors de leur Toby) ; le trait simple (`--`) marque une **association** ordinaire, sans possession exclusive (ex. un `Mpiandry` est une donnée de référence du `Sinoda`, pas créée ni détruite par le domaine du Toby).
 
-Remarques : un `AdidyVersement` est lié à exactement un `Mpiandry` **ou** une `Fiangonana`, jamais les deux (contrainte représentée par les deux associations `0..1`, volontairement laissées en association simple : le versement n'est pas « possédé » par son payeur) ; une `EntreeFinanciere` sans `Malade` est une rentrée libre (don, cotisation), ce qui exclut la composition sur ce lien (la partie peut exister sans ce tout précis) ; `FinancementConfig`, `TobyTantara` et les 7 `Birao` sont chacun une fiche unique par Toby, jamais créée ni supprimée après l'installation — d'où la composition sur ces trois liens.
+Remarques : un `AdidyVersement` est lié à exactement un `Mpiandry` **ou** une `Fiangonana`, jamais les deux (contrainte représentée par les deux associations `0..1`, volontairement laissées en association simple : le versement n'est pas « possédé » par son payeur) ; une `EntreeFinanciere` sans `Malade` est une rentrée libre (don, cotisation), ce qui exclut la composition sur ce lien (la partie peut exister sans ce tout précis) ; `FinancementConfig`, `TobyTantara` et les 7 `Birao` sont chacun une fiche unique par Toby, jamais créée ni supprimée après l'installation — d'où la composition sur ces trois liens. Le lien `AdidyVersement`–`EntreeFinanciere` est `0..1` des deux côtés : un versement d'un type « en argent » (`TypeAdidy.estArgent`) génère exactement une rentrée, un versement d'un type ordinaire n'en génère aucune, et une rentrée peut tout aussi bien n'avoir aucun versement à son origine (loyer, droit d'admission, don libre) — association simple, et non composition, car une `EntreeFinanciere` déjà créée doit survivre même si son `AdidyVersement` d'origine ne peut plus être modifié (RG25 : un type peut devenir « argent » après coup, sans effet rétroactif sur les versements déjà saisis).
 
 ---
 
@@ -1184,11 +1186,19 @@ sequenceDiagram
     G->>Scr: choisit un type, saisit un montant (et un mois si mensuel)
     Scr->>AS: recordVersementMpiandry(...) / recordVersementFiangonana(...)
     AS->>TAS: find(idTypeAdidy)
+    AS->>DB: transaction()
     AS->>DB: insertLocal("adidy_versement", ...)
+    alt type.estArgent
+        AS->>DB: insertLocal("entree_financiere", id_versement, ...)
+    end
 
     G->>TFS: modifie ou désactive un type
     TFS->>TAS: update(...) / deactivate(id)
     TAS->>DB: UPDATE ... WHERE NOT EXISTS (versement existant)
+
+    G->>TFS: déclare un type déjà utilisé comme « payé en argent »
+    TFS->>TAS: markArgent(id)
+    TAS->>DB: UPDATE type_adidy SET est_argent = 1, unite = 'Ar' (sans la condition NOT EXISTS ci-dessus : seule exception à RG14)
 ```
 
 **Gérer le Financement (configuration et suivi d'un malade)**
@@ -1545,6 +1555,7 @@ classDiagram
         +canEdit(id) bool
         +update(...) TypeAdidy
         +deactivate(id)
+        +markArgent(id) TypeAdidy
         +list(pourMpiandry, activeOnly) List~TypeAdidy~
     }
     class AdidyService {
@@ -1562,6 +1573,7 @@ classDiagram
         cibleRepetee
         pour
         actif
+        estArgent
     }
     class AdidyProgress {
         type
@@ -1580,6 +1592,8 @@ classDiagram
     AdidyService o-- DatabaseHelper : persiste via
     TypeAdidyService o-- DatabaseHelper : persiste via
 ```
+
+*Un versement d'un `TypeAdidy.estArgent` écrit aussi dans `entree_financiere` (voir 6.2) — directement par `AdidyService` via `DatabaseHelper`, sans passer par `EntreeFinanciereService` (6.4) : les deux services persistent dans la même table sans dépendre l'un de l'autre.*
 
 **Gérer le Financement**
 
@@ -1784,6 +1798,7 @@ classDiagram
         +canEdit(id) bool
         +update(...) TypeAdidy
         +deactivate(id)
+        +markArgent(id)
         +list(pourMpiandry, activeOnly)
     }
     class AdidyService {

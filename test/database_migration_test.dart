@@ -1,6 +1,17 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:toby_app/database/database_helper.dart';
+
+/// Un vrai fichier, pas `inMemoryDatabasePath` : une base `:memory:` ne
+/// survit pas à `close()` (elle est détruite avec la connexion), donc la
+/// réouvrir ensuite déclenche `onCreate` et non `onUpgrade` — ce qui rendrait
+/// ces tests de migration incapables de tester autre chose qu'une
+/// installation neuve. Voir CLAUDE.md, entrée du 2026-10-26.
+String _tempDbPath() =>
+    '${Directory.systemTemp.path}/toby_migration_test_'
+    '${DateTime.now().microsecondsSinceEpoch}.db';
 
 void main() {
   sqfliteFfiInit();
@@ -11,7 +22,7 @@ void main() {
   // recevoir les 3 nouvelles tables à l'ouverture suivante, sans réinstaller.
   test('un téléphone déjà en v1 reçoit toby_tantara/birao/dirigeant_toby à la mise à jour',
       () async {
-    final path = inMemoryDatabasePath;
+    final path = _tempDbPath();
 
     // Simule une base v1 : une seule table, sans les tables d'identité.
     final old = await openDatabase(
@@ -44,7 +55,7 @@ void main() {
   // les anciennes tables (recréées, aucune perte réelle puisque jamais câblées).
   test('un téléphone déjà en v2 reçoit type_adidy/adidy_versement à la mise à jour',
       () async {
-    final path = inMemoryDatabasePath;
+    final path = _tempDbPath();
 
     final old = await openDatabase(
       path,
@@ -82,7 +93,7 @@ void main() {
   // les types mensuels) ajoutée par ALTER TABLE sur une base déjà en v3.
   test('un téléphone déjà en v3 reçoit adidy_versement.mois_concerne à la mise à jour',
       () async {
-    final path = inMemoryDatabasePath;
+    final path = _tempDbPath();
 
     final old = await openDatabase(
       path,
@@ -124,7 +135,7 @@ void main() {
   // cumulée) ajoutée par ALTER TABLE sur une base déjà en v4.
   test('un téléphone déjà en v4 reçoit type_adidy.cible_repetee à la mise à jour',
       () async {
-    final path = inMemoryDatabasePath;
+    final path = _tempDbPath();
 
     final old = await openDatabase(
       path,
@@ -164,7 +175,7 @@ void main() {
   // liés à un malade par deux montants fixes et facultatifs.
   test('un téléphone déjà en v5 reçoit le Financement à la mise à jour',
       () async {
-    final path = inMemoryDatabasePath;
+    final path = _tempDbPath();
 
     final old = await openDatabase(
       path,
@@ -231,7 +242,7 @@ void main() {
   // table enfant (entree_financiere) n'était pas supprimée en premier.
   test('un téléphone déjà en v6 (avec la contrainte FK réelle) migre sans erreur',
       () async {
-    final path = inMemoryDatabasePath;
+    final path = _tempDbPath();
 
     final old = await openDatabase(
       path,
@@ -295,7 +306,7 @@ void main() {
   // UNIQUE (une seule rentrée par versement).
   test('un téléphone déjà en v7 reçoit est_argent et id_versement sans rien perdre',
       () async {
-    final path = inMemoryDatabasePath;
+    final path = _tempDbPath();
 
     final old = await openDatabase(
       path,
