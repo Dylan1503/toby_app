@@ -69,6 +69,26 @@ class ApiClient {
         ));
   }
 
+  /// Envoi d'un fichier (ex. une photo du Toby) en `multipart/form-data`,
+  /// avec les mêmes champs texte que [postJson] enverrait en JSON. [field]
+  /// est le nom du champ fichier attendu côté serveur.
+  Future<Map<String, dynamic>> postFile(
+    String path, {
+    required String field,
+    required File file,
+    Map<String, String> fields = const {},
+  }) {
+    final uri = Uri.parse('$baseUrl$path');
+    return _sendWithRetry(() async {
+      final request = http.MultipartRequest('POST', uri)
+        ..headers.addAll(_headers())
+        ..fields.addAll(fields)
+        ..files.add(await http.MultipartFile.fromPath(field, file.path));
+      final streamed = await _client.send(request);
+      return http.Response.fromStream(streamed);
+    });
+  }
+
   Map<String, String> _headers({bool json = false}) => {
         'X-API-Key': apiKey,
         'Accept': 'application/json',

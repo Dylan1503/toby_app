@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../database/database_helper.dart';
 import 'api_client.dart';
 import 'settings_store.dart';
@@ -56,12 +58,14 @@ class SyncService {
   final SettingsStore settings;
   final DateTime Function() _clock;
 
-  /// Nombre de lignes en attente d'envoi, toutes catégories confondues.
+  /// Nombre de lignes en attente d'envoi, toutes catégories confondues
+  /// (photos comprises, même si leur envoi suit un circuit à part).
   Future<int> countPending() async {
     var total = 0;
     for (final table in _syncedTables) {
       total += (await _pendingRows(table)).length;
     }
+    total += (await db.unsynced('toby_photo')).length;
     return total;
   }
 
@@ -80,28 +84,73 @@ class SyncService {
       final rows = await _pendingRows(table);
       if (rows.isNotEmpty) rowsByTable[table] = rows;
     }
-    if (rowsByTable.isEmpty) return 0;
+    final pendingPhotos = await db.unsynced('toby_photo');
+    if (rowsByTable.isEmpty && pendingPhotos.isEmpty) return 0;
 
-    final syncId = await _openAttempt();
-    try {
-      final body = <String, Object?>{'id_toby': idToby};
-      for (final entry in rowsByTable.entries) {
-        body[entry.key] = entry.value.map(_toPayload).toList();
-      }
-      await api.postJson('/sync', body);
+    var sent = 0;
+    if (rowsByTable.isNotEmpty) {
+      final syncId = await _openAttempt();
+      try {
+        final body = <String, Object?>{'id_toby': idToby};
+        for (final entry in rowsByTable.entries) {
+          body[entry.key] = entry.value.map(_toPayload).toList();
+        }
+        await api.postJson('/sync', body);
 
-      var sent = 0;
-      for (final entry in rowsByTable.entries) {
-        final uuids = [for (final r in entry.value) r['uuid'] as String];
-        await db.markSynced(entry.key, uuids);
-        sent += uuids.length;
+        for (final entry in rowsByTable.entries) {
+          final uuids = [for (final r in entry.value) r['uuid'] as String];
+          await db.markSynced(entry.key, uuids);
+          sent += uuids.length;
+        }
+        await _closeAttempt(syncId, success: true);
+      } catch (_) {
+        await _closeAttempt(syncId, success: false);
+        rethrow;
       }
-      await _closeAttempt(syncId, success: true);
-      return sent;
-    } catch (_) {
-      await _closeAttempt(syncId, success: false);
-      rethrow;
     }
+
+    sent += await _pushPhotos(idToby, pendingPhotos);
+    return sent;
+  }
+
+  /// Envoi des photos en attente — indépendant du lot JSON ci-dessus
+  /// (fichiers binaires, en `multipart`, voir `ApiClient.postFile`), donc
+  /// tenté même si aucune autre table n'a rien à envoyer. Contrairement au
+  /// lot JSON, ce n'est pas tout-ou-rien : chaque photo envoyée avec succès
+  /// disparaît entièrement du téléphone (fichier et ligne, voir
+  /// `TobyPhotoService`) ; une photo en échec reste en attente pour le
+  /// prochain Alefa, sans empêcher les autres d'être envoyées.
+  Future<int> _pushPhotos(
+    int idToby,
+    List<Map<String, Object?>> pendingPhotos,
+  ) async {
+    if (pendingPhotos.isEmpty) return 0;
+    var sent = 0;
+    final database = await db.database;
+    for (final row in pendingPhotos) {
+      final idPhoto = row['id_photo'];
+      try {
+        final file = File(row['chemin_local'] as String);
+        if (await file.exists()) {
+          await api.postFile(
+            '/toby-photo',
+            field: 'photo',
+            file: file,
+            fields: {'id_toby': '$idToby', 'uuid': row['uuid'] as String},
+          );
+          await file.delete();
+        }
+        await database.delete(
+          'toby_photo',
+          where: 'id_photo = ?',
+          whereArgs: [idPhoto],
+        );
+        sent++;
+      } catch (_) {
+        // Fichier déjà introuvable ou envoi en échec : laissée en attente.
+      }
+    }
+    return sent;
   }
 
   /// Historique des tentatives d'envoi, la plus récente d'abord.

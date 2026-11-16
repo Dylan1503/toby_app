@@ -49,6 +49,85 @@ Route::middleware('auth')->group(function () {
         Route::get('/toby/sp', 'tobySp')->name('toby.sp');
         Route::get('/toby/{id}/mobile', [\App\Http\Controllers\MobileDataController::class, 'index'])->name('toby.mobile');
 
+        // Tantara (voir MobileDataController::tantaraDetail) : la page
+        // principale ne montre plus qu'un lien. Déclarée avant la route
+        // générique {section} ci-dessous, sinon "tantara" y serait intercepté
+        // (il correspond au motif [a-z-]+) et detail() répondrait 404, puisque
+        // "tantara" n'est pas une clé de sections().
+        Route::get('/toby/{id}/mobile/tantara', [\App\Http\Controllers\MobileDataController::class, 'tantaraDetail'])
+            ->name('toby.mobile.tantara');
+
+        // Une page par section (voir MobileDataController::sections) : les
+        // tableaux ne sont plus tous empilés sur la page ci-dessus (surchargeait
+        // visuellement un écran de téléphone, constaté en direct le 2026-10-27).
+        Route::get('/toby/{id}/mobile/{section}', [\App\Http\Controllers\MobileDataController::class, 'detail'])
+            ->where('section', '[a-z-]+')
+            ->name('toby.mobile.detail');
+
+        // Les présents à une formation précise (voir MobileDataController::
+        // formationPresences) : regroupe les présences sous leur formation
+        // au lieu d'une section globale qui répétait le titre sur chaque ligne.
+        Route::get('/toby/{id}/mobile/formations/{formationUuid}/presences', [\App\Http\Controllers\MobileDataController::class, 'formationPresences'])
+            ->where('formationUuid', '[0-9a-fA-F-]{36}')
+            ->name('toby.mobile.formation.presences');
+
+        // Fiche d'un malade (voir MobileDataController::maladeDetail) : la
+        // liste ne montre plus que le nom, le reste vit ici.
+        Route::get('/toby/{id}/mobile/malades/{maladeUuid}', [\App\Http\Controllers\MobileDataController::class, 'maladeDetail'])
+            ->where('maladeUuid', '[0-9a-fA-F-]{36}')
+            ->name('toby.mobile.malade');
+
+        // Fiche d'un dirigeant (voir MobileDataController::dirigeantDetail) :
+        // la liste ne montre plus que le nom + un statut, le reste vit ici.
+        Route::get('/toby/{id}/mobile/dirigeants/{dirigeantUuid}', [\App\Http\Controllers\MobileDataController::class, 'dirigeantDetail'])
+            ->where('dirigeantUuid', '[0-9a-fA-F-]{36}')
+            ->name('toby.mobile.dirigeant');
+
+        // Fiche d'un membre du Birao (voir MobileDataController::
+        // biraoDetail) : la page principale ne montre plus que poste + nom.
+        Route::get('/toby/{id}/mobile/birao/{poste}', [\App\Http\Controllers\MobileDataController::class, 'biraoDetail'])
+            ->where('poste', '[a-z_0-9]+')
+            ->name('toby.mobile.birao');
+
+        // Fiche d'un type d'Adidy (voir MobileDataController::
+        // typeAdidyDetail) : la liste ne montre plus que nom + résumé.
+        Route::get('/toby/{id}/mobile/types-adidy/{typeUuid}', [\App\Http\Controllers\MobileDataController::class, 'typeAdidyDetail'])
+            ->where('typeUuid', '[0-9a-fA-F-]{36}')
+            ->name('toby.mobile.type-adidy');
+
+        // Les membres d'un séjour précis (voir MobileDataController::
+        // presencesMpiandryGroupDetail) : Fahatongavan'ny Mpiandry ne montre
+        // plus que les dates + un total, pas les mpiandry un par un.
+        Route::get('/toby/{id}/mobile/presences-mpiandry/{entryDay}/{exitDay}', [\App\Http\Controllers\MobileDataController::class, 'presencesMpiandryGroupDetail'])
+            ->where('entryDay', '\d{4}-\d{2}-\d{2}')
+            ->where('exitDay', '(\d{4}-\d{2}-\d{2}|mbola-eto)')
+            ->name('toby.mobile.presences.group');
+
+        // Les versements d'un payeur précis (voir MobileDataController::
+        // versementsAdidyForPayer) : Fandoavana Adidy ne montre plus que les
+        // payeurs, pas une ligne par versement.
+        Route::get('/toby/{id}/mobile/versements-adidy/{type}/{payerId}', [\App\Http\Controllers\MobileDataController::class, 'versementsAdidyForPayer'])
+            ->where('type', 'mpiandry|fiangonana')
+            ->whereNumber('payerId')
+            ->name('toby.mobile.versements.payer');
+
+        // Galerie de photos (voir TobyPhotoController) : consultée sur la page
+        // ci-dessus (simple auth), mais gérée (ajout/remplacement/suppression)
+        // seulement par TeamTech, comme les autres écritures de ce groupe.
+        Route::post('/toby/{id}/photos', [\App\Http\Controllers\TobyPhotoController::class, 'store'])->name('toby.photos.store')->middleware('TeamTech');
+        Route::post('/toby/{id}/photos/{photo}', [\App\Http\Controllers\TobyPhotoController::class, 'update'])->name('toby.photos.update')->middleware('TeamTech');
+        Route::delete('/toby/{id}/photos/{photo}', [\App\Http\Controllers\TobyPhotoController::class, 'destroy'])->name('toby.photos.delete')->middleware('TeamTech');
+
+        // Sert le fichier lui-même (voir MobileDataController::photo) : jamais
+        // un chemin public/ statique, voir le commentaire sur cette méthode.
+        // Contraintes sur les paramètres : jamais un chemin construit à la
+        // main par un visiteur qui sorte de ce que nos propres contrôleurs
+        // écrivent (uuid ou Str::random(20) + extension connue).
+        Route::get('/toby-photo/{idToby}/{filename}', [\App\Http\Controllers\MobileDataController::class, 'photo'])
+            ->whereNumber('idToby')
+            ->where('filename', '[A-Za-z0-9_.-]+')
+            ->name('toby.photo.file');
+
     });
 
     //Fiangonana

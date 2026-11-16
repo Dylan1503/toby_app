@@ -102,7 +102,10 @@ void main() {
     await tester.tap(find.text(Mg.tabHistory));
     await tester.pumpAndSettle();
 
-    // un titre de dates par groupe, le plus récent en premier
+    // un titre de dates par groupe, le plus récent en premier — plus de
+    // liste de mpiandry affichée d'entrée, juste le résumé (voir
+    // PresenceGroupDetailScreen pour le détail, demandé en direct le
+    // 2026-10-28).
     final titles = [
       '25/09/2026 → ${Mg.stayStill}', // D, encore là
       '23/09/2026 → 26/09/2026', // C, arrivé pendant le séjour de A et B
@@ -114,11 +117,21 @@ void main() {
     final ys = [for (final t in titles) tester.getTopLeft(find.text(t)).dy];
     expect(ys[0], lessThan(ys[1]));
     expect(ys[1], lessThan(ys[2]));
+    expect(find.text('2 mpiandry'), findsOneWidget); // A et B, même groupe
+    expect(find.text('Rakoto Jean'), findsNothing); // sur sa propre page désormais
 
-    // A et B sont listés sous le même titre, avec leurs heures
+    // Taper le titre du groupe A/B ouvre leur détail
+    await tester.tap(find.text('22/09/2026 → 25/09/2026'));
+    await tester.pumpAndSettle();
     expect(find.text('Rakoto Jean'), findsOneWidget);
     expect(find.text('Rasoa Marie'), findsOneWidget);
     expect(find.text('${Mg.card('1/101')} · 08:00 → 17:00'), findsOneWidget);
+
+    // Retour, puis le groupe D (encore là)
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('25/09/2026 → ${Mg.stayStill}'));
+    await tester.pumpAndSettle();
     // D n'est pas encore parti
     expect(find.text('${Mg.card('1/104')} · 18:00 → ${Mg.stayStill}'),
         findsOneWidget);

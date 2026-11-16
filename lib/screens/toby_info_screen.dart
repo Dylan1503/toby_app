@@ -6,6 +6,7 @@ import '../widgets/app_title.dart';
 import 'birao_screen.dart';
 import 'dirigeants_screen.dart';
 import 'tantara_screen.dart';
+import 'toby_photo_screen.dart';
 
 /// Menu d'accès aux trois fiches d'identité du Toby : son histoire, son
 /// bureau actuel, et ses dirigeants successifs.
@@ -52,6 +53,14 @@ class TobyInfoScreen extends StatelessWidget {
             child: ListTile(
               title: const Text(Mg.leadersTitle),
               onTap: () => open(DirigeantsScreen(service: services.dirigeant)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              title: const Text(Mg.photosTitle),
+              onTap: () => open(TobyPhotoScreen(service: services.tobyPhoto)),
             ),
           ),
         ],

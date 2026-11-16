@@ -17,361 +17,224 @@
         $card = 'bg-white rounded border shadow p-5 space-y-3';
         $sectionTitle = 'font-bold text-gray-700 flex items-center gap-2';
         $badge = 'inline-flex items-center justify-center rounded-full bg-gray-500 text-white text-xs font-semibold w-6 h-6';
-        $thead = 'text-left text-xs text-gray-500 border-b';
-        $th = 'py-2 pr-4 font-semibold';
-        $td = 'py-2 pr-4 align-top';
         $empty = 'text-xs text-gray-500 italic';
     @endphp
 
-    {{-- Identité du Toby : Tantara --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-book"></span> Tantara</div>
-        @if($tantara)
-            <x-card-borderLeft>
-                <x-listing-show :label="'Niorenana'" :value="$tantara->niorenana ?? '—'"></x-listing-show>
-            </x-card-borderLeft>
-            <x-card-borderLeft>
-                <x-listing-show :label="'Anarana'" :value="$tantara->anarana ?? '—'"></x-listing-show>
-            </x-card-borderLeft>
-            <x-card-borderLeft>
-                <x-listing-show :label="'Tenin\'Andriamanitra'" :value="$tantara->tenin_andriamanitra ?? '—'"></x-listing-show>
-            </x-card-borderLeft>
-            <x-card-borderLeft>
-                <x-listing-show :label="'Isan-keritaona'" :value="$tantara->isan_keritaona ?? '—'"></x-listing-show>
-            </x-card-borderLeft>
-            <x-card-borderLeft>
-                <x-listing-show :label="'Mampiavaka'" :value="$tantara->mampiavaka ?? '—'"></x-listing-show>
-            </x-card-borderLeft>
-        @else
-            <div class="{{ $empty }}">Mbola tsy nalefa.</div>
-        @endif
-    </div>
+    {{-- Sary : envoyées par le téléphone (SyncController::uploadPhoto) ou
+         ajoutées ici même (TobyPhotoController). La gestion (formulaires
+         ci-dessous) est réservée à TeamTech au niveau des routes
+         (routes/web.php) — comme ailleurs sur ce site (ex. toby.edit),
+         les boutons restent affichés à tout utilisateur connecté plutôt que
+         cachés en Blade ; un utilisateur non autorisé qui les utilise est
+         bloqué par le middleware de la route.
 
-    {{-- Birao --}}
+         Style en ligne partout, volontairement (pas de classes Tailwind
+         nouvelles) : ce site utilise un CSS Tailwind déjà compilé à
+         l'avance, qui ne connaît que les classes présentes quelque part
+         ailleurs sur le site au moment de sa génération — une classe neuve
+         introduite ici (ex. `bg-gray-700`) ne produit aucun style, même si
+         le HTML est correct (constaté en direct le 2026-10-27 : bouton
+         présent dans la page mais invisible). Seules `$card`/`$sectionTitle`/
+         `$badge`/`$empty` restent des classes Tailwind, déjà utilisées
+         ailleurs sur cette même page — donc déjà dans le CSS compilé. --}}
     <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-users"></span> Birao <span class="{{ $badge }}">{{ $birao->count() }}</span></div>
-        @if($birao->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy nalefa.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Poste</th>
-                            <th class="{{ $th }}">Anarana</th>
-                            <th class="{{ $th }}">Fiangonana</th>
-                            <th class="{{ $th }}">Kaonty</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($birao as $b)
-                            <tr>
-                                <td class="{{ $td }}">{{ \App\Http\Controllers\MobileDataController::biraoPosteLabel($b->poste) }}</td>
-                                <td class="{{ $td }}">{{ $b->anarana ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $b->fitandremana ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $b->contact ?? '—' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+        <div class="{{ $sectionTitle }}"><span class="fas fa-images"></span> Sary <span class="{{ $badge }}">{{ $photos->count() }}</span></div>
+
+        {{-- Affiché directement ici, sans dépendre du système de notification
+             du site (flasher, cassé sur cette page — vendor/flasher/flasher.min.js
+             en 404) : sinon, une erreur de validation (fichier pas une image,
+             trop gros...) redirigeait silencieusement sans aucun message. --}}
+        {{-- `sary_status`, pas `status` : cette dernière clé est probablement
+             déjà utilisée ailleurs sur le site pour ses propres messages (vu
+             en direct le 2026-10-27 : notre bandeau affichait aussi des
+             messages sans rapport, visiblement flashés par d'autres pages). --}}
+        @if(session('sary_status'))
+            <div id="sarytStatus" style="display:flex; align-items:center; gap:8px; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; border-radius:8px; padding:9px 14px; font-size:13px;">
+                <span class="fas fa-circle-check"></span> {{ session('sary_status') }}
             </div>
         @endif
+        @if($errors->any())
+            <div id="sarytStatus" style="display:flex; align-items:center; gap:8px; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; border-radius:8px; padding:9px 14px; font-size:13px;">
+                <span class="fas fa-circle-exclamation"></span>
+                <span>
+                    @foreach($errors->all() as $error)
+                        {{ $error }}<br>
+                    @endforeach
+                </span>
+            </div>
+        @endif
+        @if(session('sary_status') || $errors->any())
+            {{-- Disparaît tout seul après quelques secondes, plutôt que de
+                 rester affiché indéfiniment tant que la page n'est pas
+                 rechargée (constaté en direct le 2026-10-27). --}}
+            <script>
+                setTimeout(function () {
+                    const el = document.getElementById('sarytStatus');
+                    if (el) el.style.display = 'none';
+                }, 4000);
+            </script>
+        @endif
+
+        {{-- Grille façon galerie photo, pure : plus aucun bouton visible sur
+             les vignettes (Modifier/Supprimer donnaient un look "panneau
+             d'administration", pas une galerie — demandé en direct le
+             2026-10-28). Soloy/Fafao vivent maintenant dans le visualiseur
+             plein écran (voir plus bas) : les formulaires restent ici,
+             cachés, juste déclenchés depuis là-bas via leur id. --}}
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:14px; margin-top:4px;">
+            @foreach($photos as $p)
+                <div class="sarytTile" style="position:relative; border-radius:12px; overflow:hidden; box-shadow:0 2px 6px rgba(0,0,0,0.12); transition:transform .15s ease, box-shadow .15s ease;">
+                    <img src="{{ route('toby.photo.file', ['idToby' => $p->id_toby, 'filename' => $p->chemin]) }}"
+                         style="width:100%; aspect-ratio:1/1; object-fit:cover; display:block; cursor:pointer;"
+                         alt="Sarin'ny Toby" onclick="sarytOpen({{ $loop->index }})">
+
+                    {{-- Cachés : déclenchés depuis le visualiseur (sarytTriggerSoloy/Fafao), pas affichés ici. --}}
+                    <form id="sarytEditForm{{ $loop->index }}" action="{{ route('toby.photos.update', ['id' => $id, 'photo' => $p->id]) }}"
+                          method="POST" enctype="multipart/form-data" style="display:none;">
+                        @csrf
+                        <input type="file" name="photo" accept="image/*" onchange="this.form.submit()">
+                    </form>
+                    <form id="sarytDeleteForm{{ $loop->index }}" action="{{ route('toby.photos.delete', ['id' => $id, 'photo' => $p->id]) }}"
+                          method="POST" style="display:none;">
+                        @csrf
+                        @method('DELETE')
+                    </form>
+                </div>
+            @endforeach
+
+            <form action="{{ route('toby.photos.store', ['id' => $id]) }}" method="POST" enctype="multipart/form-data" style="margin:0;">
+                @csrf
+                <label style="cursor:pointer; aspect-ratio:1/1; border-radius:12px; border:2px dashed #d1d5db; color:#6b7280; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; transition:border-color .15s ease, color .15s ease;">
+                    <span class="fas fa-plus" style="font-size:20px;"></span>
+                    <span style="font-size:12px; font-weight:600;">Ampio</span>
+                    <input type="file" name="photo" accept="image/*" required style="display:none;" onchange="this.form.submit()">
+                </label>
+            </form>
+        </div>
+
+        @if($photos->isEmpty())
+            <div class="{{ $empty }}">Mbola tsy misy sary.</div>
+        @endif
+
+        <style>
+            .sarytTile:hover { transform: scale(1.03); box-shadow: 0 8px 18px rgba(0,0,0,0.18); }
+        </style>
     </div>
 
-    {{-- Dirigeants (Ray aman-dreny) --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-user-tie"></span> Ray aman-dreny <span class="{{ $badge }}">{{ $dirigeants->total() }}</span></div>
-        @if($dirigeants->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Anarana</th>
-                            <th class="{{ $th }}">Fiangonana</th>
-                            <th class="{{ $th }}">Nanomboka</th>
-                            <th class="{{ $th }}">Niafara</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($dirigeants as $d)
-                            <tr>
-                                <td class="{{ $td }}">{{ $d->anarana }}</td>
-                                <td class="{{ $td }}">{{ $d->fitandremana ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $d->date_debut }}</td>
-                                <td class="{{ $td }}">{{ $d->date_fin ?? 'Mbola eo' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+    {{-- Visualiseur plein écran des Sary (cliquer une vignette ci-dessus
+         l'ouvre) : clic sur une photo, parcourir au clavier (flèches,
+         Échap) ou avec les boutons ‹ ›, comme un album de souvenirs. Soloy/
+         Fafao vivent ici (pas sur les vignettes, qui restent une grille
+         pure) : deux icônes à côté du bouton fermer, qui déclenchent le
+         formulaire caché de la photo actuellement affichée — demandé en
+         direct le 2026-10-28 pour que la galerie "attire l'œil" sans avoir
+         l'air d'un panneau d'administration. Pure JavaScript (pas Alpine,
+         qui ne s'initialise pas correctement sur cette page) pour ne
+         dépendre d'aucune librairie du site. --}}
+    @if($photos->isNotEmpty())
+        <div id="saryLightbox" style="display:none; opacity:0; transition:opacity .15s ease; position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.9); align-items:center; justify-content:center; flex-direction:column;">
+            <div style="position:absolute; top:16px; left:20px; display:flex; gap:10px;">
+                <button onclick="sarytTriggerEdit()" aria-label="Soloy" title="Soloy"
+                        style="width:38px; height:38px; border-radius:999px; background:rgba(255,255,255,0.15); border:none; color:#fff; font-size:15px; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+                    <span class="fas fa-pen"></span>
+                </button>
+                <button onclick="sarytTriggerDelete()" aria-label="Fafao" title="Fafao"
+                        style="width:38px; height:38px; border-radius:999px; background:rgba(255,255,255,0.15); border:none; color:#f87171; font-size:15px; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+                    <span class="fas fa-trash"></span>
+                </button>
             </div>
-            {{ $dirigeants->links() }}
-        @endif
-    </div>
+            <button onclick="sarytClose()" aria-label="Akatony"
+                    style="position:absolute; top:16px; right:20px; background:none; border:none; color:#fff; font-size:32px; line-height:1; cursor:pointer;">&times;</button>
+            <div style="display:flex; align-items:center; gap:16px; max-width:95vw;">
+                <button onclick="sarytPrev()" aria-label="Teo aloha"
+                        style="background:none; border:none; color:#fff; font-size:40px; line-height:1; cursor:pointer; padding:8px;">&lsaquo;</button>
+                <img id="saryLightboxImg" src="" alt="Sarin'ny Toby"
+                     style="max-width:85vw; max-height:80vh; object-fit:contain; border-radius:4px;">
+                <button onclick="sarytNext()" aria-label="Manaraka"
+                        style="background:none; border:none; color:#fff; font-size:40px; line-height:1; cursor:pointer; padding:8px;">&rsaquo;</button>
+            </div>
+            <div id="saryLightboxCount" style="color:#d1d5db; font-size:13px; margin-top:12px;"></div>
+        </div>
+        <script>
+            const sarytUrls = [
+                @foreach($photos as $p)
+                    @json(route('toby.photo.file', ['idToby' => $p->id_toby, 'filename' => $p->chemin])),
+                @endforeach
+            ];
+            let sarytIndex = 0;
 
-    {{-- Malades --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-bed-pulse"></span> Marary <span class="{{ $badge }}">{{ $malades->total() }}</span></div>
-        @if($malades->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Anarana</th>
-                            <th class="{{ $th }}">Taona</th>
-                            <th class="{{ $th }}">Sexe</th>
-                            <th class="{{ $th }}">Fiangonana</th>
-                            <th class="{{ $th }}">Niditra</th>
-                            <th class="{{ $th }}">Nivoaka</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($malades as $m)
-                            <tr>
-                                <td class="{{ $td }}">{{ $m->nom }}</td>
-                                <td class="{{ $td }}">{{ $m->age ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $m->sexe ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $m->nom_fiangonana ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $m->date_entree }}</td>
-                                <td class="{{ $td }}">{{ $m->date_sortie ?? 'Mbola eo' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $malades->links() }}
-        @endif
-    </div>
+            function sarytRender() {
+                document.getElementById('saryLightboxImg').src = sarytUrls[sarytIndex];
+                document.getElementById('saryLightboxCount').textContent =
+                    (sarytIndex + 1) + ' / ' + sarytUrls.length;
+            }
+            function sarytOpen(i) {
+                sarytIndex = i;
+                sarytRender();
+                const el = document.getElementById('saryLightbox');
+                el.style.display = 'flex';
+                requestAnimationFrame(function () { el.style.opacity = '1'; });
+            }
+            function sarytClose() {
+                const el = document.getElementById('saryLightbox');
+                el.style.opacity = '0';
+                setTimeout(function () { el.style.display = 'none'; }, 150);
+            }
+            function sarytNext() {
+                sarytIndex = (sarytIndex + 1) % sarytUrls.length;
+                sarytRender();
+            }
+            function sarytPrev() {
+                sarytIndex = (sarytIndex - 1 + sarytUrls.length) % sarytUrls.length;
+                sarytRender();
+            }
+            function sarytTriggerEdit() {
+                document.getElementById('sarytEditForm' + sarytIndex)
+                    .querySelector('input[type=file]').click();
+            }
+            function sarytTriggerDelete() {
+                if (!confirm('Fafao ity sary ity?')) return;
+                document.getElementById('sarytDeleteForm' + sarytIndex).submit();
+            }
+            document.addEventListener('keydown', function (e) {
+                if (document.getElementById('saryLightbox').style.display !== 'flex') return;
+                if (e.key === 'Escape') sarytClose();
+                if (e.key === 'ArrowRight') sarytNext();
+                if (e.key === 'ArrowLeft') sarytPrev();
+            });
+        </script>
+    @endif
 
-    {{-- Présences Mpiandry --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-user-check"></span> Fahatongavan'ny Mpiandry <span class="{{ $badge }}">{{ $presencesMpiandry->total() }}</span></div>
-        @if($presencesMpiandry->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Mpiandry</th>
-                            <th class="{{ $th }}">Num. karatra</th>
-                            <th class="{{ $th }}">Niditra</th>
-                            <th class="{{ $th }}">Nivoaka</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($presencesMpiandry as $p)
-                            <tr>
-                                <td class="{{ $td }}">{{ $p->mpiandry_nom }} {{ $p->mpiandry_prenom }}</td>
-                                <td class="{{ $td }}">{{ $p->mpiandry_num_carte }}</td>
-                                <td class="{{ $td }}">{{ $p->date_entree_mg }}</td>
-                                <td class="{{ $td }}">{{ $p->date_sortie_mg ?? 'Mbola eo' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $presencesMpiandry->links() }}
+    {{-- Identité du Toby : Tantara — juste un lien ici (comme les autres
+         sections), toutes les infos vivent sur sa propre page
+         (tantaraDetail), demandé en direct le 2026-10-28 car tout afficher
+         d'entrée surchargeait la page principale. --}}
+    <a href="{{ route('toby.mobile.tantara', ['id' => $id]) }}"
+       class="{{ $card }}" style="display:block; text-decoration:none; color:inherit;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <div class="{{ $sectionTitle }}"><span class="fas fa-book"></span> Tantara</div>
+            <span class="fas fa-chevron-right" style="color:#9ca3af; font-size:13px;"></span>
+        </div>
+        @if(!$tantara)
+            <div class="{{ $empty }}" style="margin-top:6px;">Mbola tsy nalefa.</div>
         @endif
-    </div>
+    </a>
 
-    {{-- Formations --}}
+    {{-- Birao : toujours les 7 postes (voir MobileDataController::index),
+         poste + nom du titulaire comme BiraoScreen côté app — le reste
+         (église, contact, Mpitandrina/Mpiandry) vit sur la fiche du poste
+         (biraoDetail). Demandé en direct le 2026-10-28. --}}
     <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-chalkboard"></span> Fiofanana <span class="{{ $badge }}">{{ $formations->total() }}</span></div>
-        @if($formations->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Lohateny</th>
-                            <th class="{{ $th }}">Nanomboka</th>
-                            <th class="{{ $th }}">Niafara</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($formations as $f)
-                            <tr>
-                                <td class="{{ $td }}">{{ $f->titre }}</td>
-                                <td class="{{ $td }}">{{ $f->date_debut }}</td>
-                                <td class="{{ $td }}">{{ $f->date_fin }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $formations->links() }}
-        @endif
-    </div>
-
-    {{-- Présences aux formations --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-clipboard-check"></span> Fahatongavana amin'ny Fiofanana <span class="{{ $badge }}">{{ $presencesFormation->total() }}</span></div>
-        @if($presencesFormation->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Fiofanana</th>
-                            <th class="{{ $th }}">Mpiandry</th>
-                            <th class="{{ $th }}">Daty</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($presencesFormation as $p)
-                            <tr>
-                                <td class="{{ $td }}">{{ $p->formation_titre }}</td>
-                                <td class="{{ $td }}">{{ $p->mpiandry_nom }} {{ $p->mpiandry_prenom }}</td>
-                                <td class="{{ $td }}">{{ $p->date }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $presencesFormation->links() }}
-        @endif
-    </div>
-
-    {{-- Biens permanents --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-box"></span> Fananana maharitra <span class="{{ $badge }}">{{ $biensPermanents->total() }}</span></div>
-        @if($biensPermanents->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Anarana</th>
-                            <th class="{{ $th }}">Famaritana</th>
-                            <th class="{{ $th }}">Nahazoana azy</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($biensPermanents as $b)
-                            <tr>
-                                <td class="{{ $td }}">{{ $b->nom }}</td>
-                                <td class="{{ $td }}">{{ $b->description ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $b->date_acquisition ?? '—' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $biensPermanents->links() }}
-        @endif
-    </div>
-
-    {{-- Biens non permanents (dons) --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-gift"></span> Fanomezana <span class="{{ $badge }}">{{ $biensNonPermanents->total() }}</span></div>
-        @if($biensNonPermanents->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Anarana</th>
-                            <th class="{{ $th }}">Mpanome</th>
-                            <th class="{{ $th }}">Niditra</th>
-                            <th class="{{ $th }}">Nalaina</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($biensNonPermanents as $b)
-                            <tr>
-                                <td class="{{ $td }}">{{ $b->nom }}</td>
-                                <td class="{{ $td }}">{{ $b->nom_donateur ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $b->date_entree }}</td>
-                                <td class="{{ $td }}">{{ $b->date_sortie ?? 'Tsy mbola nalaina' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $biensNonPermanents->links() }}
-        @endif
-    </div>
-
-    {{-- Types d'Adidy --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-hand-holding-heart"></span> Karazana Adidy <span class="{{ $badge }}">{{ $typesAdidy->total() }}</span></div>
-        @if($typesAdidy->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Anarana</th>
-                            <th class="{{ $th }}">Ho an'ny</th>
-                            <th class="{{ $th }}">Singa</th>
-                            <th class="{{ $th }}">Matetika</th>
-                            <th class="{{ $th }}">Tanjona</th>
-                            <th class="{{ $th }}">Miverina isam-bolana</th>
-                            <th class="{{ $th }}">Mbola mihatra</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($typesAdidy as $t)
-                            <tr>
-                                <td class="{{ $td }}">{{ $t->nom }}</td>
-                                <td class="{{ $td }}">{{ $t->pour === 'mpiandry' ? 'Mpiandry' : 'Fiangonana' }}</td>
-                                <td class="{{ $td }}">{{ $t->unite ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ \App\Http\Controllers\MobileDataController::periodiciteLabel($t->periodicite) }}</td>
-                                <td class="{{ $td }}">{{ number_format((float) $t->cible, 0, ',', ' ') }}</td>
-                                <td class="{{ $td }}">{{ $t->cible_repetee ? 'Eny' : 'Tsia' }}</td>
-                                <td class="{{ $td }}">{{ $t->actif ? 'Eny' : 'Tsia' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $typesAdidy->links() }}
-        @endif
-    </div>
-
-    {{-- Versements d'Adidy --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-coins"></span> Fandoavana Adidy <span class="{{ $badge }}">{{ $versementsAdidy->total() }}</span></div>
-        @if($versementsAdidy->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Karazana</th>
-                            <th class="{{ $th }}">Mpandoa</th>
-                            <th class="{{ $th }}">Vola / isa</th>
-                            <th class="{{ $th }}">Daty</th>
-                            <th class="{{ $th }}">Volana voakasik'io</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($versementsAdidy as $v)
-                            <tr>
-                                <td class="{{ $td }}">{{ $v->type_nom }}</td>
-                                <td class="{{ $td }}">
-                                    {{ $v->mpiandry_nom ? $v->mpiandry_nom . ' ' . $v->mpiandry_prenom : $v->fiangonana_nom }}
-                                </td>
-                                <td class="{{ $td }}">{{ number_format((float) $v->montant, 0, ',', ' ') }} {{ $v->type_unite }}</td>
-                                <td class="{{ $td }}">{{ $v->date }}</td>
-                                <td class="{{ $td }}">{{ $v->mois_concerne ?? '—' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $versementsAdidy->links() }}
-        @endif
+        <div class="{{ $sectionTitle }}"><span class="fas fa-users"></span> Birao</div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+            @foreach($birao as $b)
+                <a href="{{ route('toby.mobile.birao', ['id' => $id, 'poste' => $b['poste']]) }}"
+                   style="display:block; text-decoration:none; color:inherit; border:1px solid #e5e7eb; border-radius:8px; padding:10px 12px;">
+                    <div style="font-weight:600; font-size:15px;">{{ \App\Http\Controllers\MobileDataController::biraoPosteLabel($b['poste']) }}</div>
+                    <div style="color:#6b7280; font-size:13px; margin-top:2px;">{{ $b['row']->anarana ?? 'Mbola tsy voafenoina.' }}</div>
+                </a>
+            @endforeach
+        </div>
     </div>
 
     {{-- Configuration du Financement --}}
@@ -389,70 +252,21 @@
         @endif
     </div>
 
-    {{-- Dépenses --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-money-bill-wave"></span> Vola nivoaka <span class="{{ $badge }}">{{ $depenses->total() }}</span></div>
-        @if($depenses->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Anton'ny</th>
-                            <th class="{{ $th }}">Vola</th>
-                            <th class="{{ $th }}">Daty</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($depenses as $d)
-                            <tr>
-                                <td class="{{ $td }}">{{ $d->motif ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ number_format((float) $d->montant, 0, ',', ' ') }}</td>
-                                <td class="{{ $td }}">{{ $d->date }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+    {{-- Une carte-lien par section tabulaire (voir MobileDataController::sections)
+         vers sa propre page : avant, tous ces tableaux étaient empilés ici
+         même, ce qui surchargeait visuellement un écran de téléphone
+         (constaté en direct le 2026-10-27). --}}
+    @foreach($sections as $slug => $def)
+        <a href="{{ route('toby.mobile.detail', ['id' => $id, 'section' => $slug]) }}"
+           class="{{ $card }}" style="display:block; text-decoration:none; color:inherit;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <div class="{{ $sectionTitle }}"><span class="fas {{ $def['icon'] }}"></span> {{ $def['title'] }} <span class="{{ $badge }}">{{ $counts[$slug] }}</span></div>
+                <span class="fas fa-chevron-right" style="color:#9ca3af; font-size:13px;"></span>
             </div>
-            {{ $depenses->links() }}
-        @endif
-    </div>
-
-    {{-- Entrées financières --}}
-    <div class="{{ $card }}">
-        <div class="{{ $sectionTitle }}"><span class="fas fa-money-bill-trend-up"></span> Vola niditra <span class="{{ $badge }}">{{ $entreesFinancieres->total() }}</span></div>
-        @if($entreesFinancieres->isEmpty())
-            <div class="{{ $empty }}">Mbola tsy misy.</div>
-        @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="{{ $thead }}">
-                        <tr>
-                            <th class="{{ $th }}">Karazana</th>
-                            <th class="{{ $th }}">Marary mifandray</th>
-                            <th class="{{ $th }}">Iza</th>
-                            <th class="{{ $th }}">Anton'ny</th>
-                            <th class="{{ $th }}">Vola</th>
-                            <th class="{{ $th }}">Daty</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        @foreach($entreesFinancieres as $e)
-                            <tr>
-                                <td class="{{ $td }}">{{ $e->type_label }}</td>
-                                <td class="{{ $td }}">{{ $e->malade_nom ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $e->nom ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ $e->motif ?? '—' }}</td>
-                                <td class="{{ $td }}">{{ number_format((float) $e->montant, 0, ',', ' ') }}</td>
-                                <td class="{{ $td }}">{{ $e->date }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            {{ $entreesFinancieres->links() }}
-        @endif
-    </div>
+            @if($counts[$slug] === 0)
+                <div class="{{ $empty }}" style="margin-top:6px;">Mbola tsy misy.</div>
+            @endif
+        </a>
+    @endforeach
 
 </x-layout-base>

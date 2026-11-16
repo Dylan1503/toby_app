@@ -19,6 +19,7 @@ const syncTables = <String>[
   'toby_tantara',
   'birao',
   'dirigeant_toby',
+  'toby_photo',
 ];
 
 /// Postes fixes du Birao, dans l'ordre d'affichage (une ligne par poste,
@@ -72,10 +73,17 @@ class DatabaseHelper {
   // (entree_financiere.id_versement, UNIQUE : une seule rentrée par
   // versement, jamais comptée deux fois). Le solde ne somme toujours que
   // entree_financiere, jamais adidy_versement.
+  // v9 : toby_photo — photos du Toby, prises ou choisies sur le téléphone.
+  // Contrairement à toutes les autres tables synchronisables, une ligne n'est
+  // jamais marquée `is_synced = 1` et conservée : une fois son envoi réussi,
+  // elle est supprimée entièrement (fichier local compris) — la galerie
+  // complète vit sur le serveur/le site, pas sur le téléphone. `is_synced`
+  // reste présent (toujours à 0) uniquement pour réutiliser `insertLocal` /
+  // `unsynced`, les mêmes méthodes génériques que pour les autres tables.
   // Toute nouvelle table doit être créée à la fois dans _onCreate (nouvelle
   // installation) et dans _onUpgrade (téléphone qui avait déjà la base) :
   // _onCreate seul ne s'exécute jamais sur une base existante.
-  static const _dbVersion = 8;
+  static const _dbVersion = 9;
 
   final String? path;
   Database? _db;
@@ -142,6 +150,9 @@ class DatabaseHelper {
       batch.execute('ALTER TABLE entree_financiere '
           'ADD COLUMN id_versement INTEGER REFERENCES adidy_versement(id_versement)');
       batch.execute(_entreeVersementIndex);
+    }
+    if (oldVersion < 9) {
+      _createTobyPhotoTable(batch);
     }
     await batch.commit(noResult: true);
   }
@@ -301,6 +312,7 @@ class DatabaseHelper {
 
     // --- Catégorie 3 : identité du Toby (histoire, bureau, dirigeants) ---
     _createTobyIdentityTables(batch);
+    _createTobyPhotoTable(batch);
 
     batch.execute('''
       CREATE TABLE synchronisation (
@@ -367,6 +379,19 @@ class DatabaseHelper {
         mpiandry INTEGER NOT NULL DEFAULT 0,
         date_debut TEXT NOT NULL,
         date_fin TEXT,
+        is_synced INTEGER NOT NULL DEFAULT 0
+      )''');
+  }
+
+  /// Photos du Toby, ajoutées en v9 — voir la remarque sur `_dbVersion` :
+  /// une ligne ne reste que le temps d'être envoyée, jamais conservée
+  /// ensuite.
+  void _createTobyPhotoTable(Batch batch) {
+    batch.execute('''
+      CREATE TABLE toby_photo (
+        id_photo INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        chemin_local TEXT NOT NULL,
         is_synced INTEGER NOT NULL DEFAULT 0
       )''');
   }

@@ -20,6 +20,7 @@ import 'package:toby_app/services/restore_service.dart';
 import 'package:toby_app/services/settings_store.dart';
 import 'package:toby_app/services/sync_service.dart';
 import 'package:toby_app/services/tantara_service.dart';
+import 'package:toby_app/services/toby_photo_service.dart';
 import 'package:toby_app/services/type_adidy_service.dart';
 import 'package:toby_app/theme.dart';
 
@@ -655,6 +656,7 @@ Future<AppServices> buildServices(
     financementSummary: financementSummary ?? FakeFinancementSummary(),
     sync: FakeSync(settings, pending: syncPending),
     restore: FakeRestore(settings),
+    tobyPhoto: TobyPhotoService(DatabaseHelper()),
   );
 }
 

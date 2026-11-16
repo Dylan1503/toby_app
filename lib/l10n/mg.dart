@@ -239,11 +239,21 @@ abstract final class Mg {
       ? "Tsy nisy angona azo averina."
       : 'Naverina soamantsara ny $n.';
 
-  // ---- Mombamomba ny Toby (tantara, birao, ray aman-dreny) ----
+  // ---- Mombamomba ny Toby (tantara, birao, ray aman-dreny, sary) ----
   static const aboutToby = 'Mombamomba ny Toby';
   static const historyTitle = 'Tantara';
   static const bureauTitle = 'Birao';
   static const leadersTitle = 'Ray aman-dreny';
+
+  // -- Sary --
+  static const photosTitle = 'Sary';
+  static const takePhoto = 'Maka sary';
+  static const pickFromGallery = "Avy amin'ny sary voatahiry";
+  static const deletePhoto = 'Fafao';
+  static const replacePhoto = 'Soloy';
+  static const noPhotosYet = 'Mbola tsy misy sary miandry alefa.';
+  static const tobyPhotoMaxReached =
+      "Feno ny sary miandry alefa — alefao (Alefa) aloha ireo efa misy.";
 
   // -- Tantara --
   static const foundedDate = 'Niorenana';

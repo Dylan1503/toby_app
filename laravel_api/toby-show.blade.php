@@ -46,7 +46,13 @@
             </x-card-borderLeft>
 
             <x-slot name="footer">
-            <div class="mt-6 flex items-center space-x-5">
+            {{-- flex-wrap + gap (pas space-x) : avec 3 boutons dont
+                 "Application mobile", space-x-5 sans retour à la ligne
+                 débordait sur petit écran ("Retour" coupé en "Retou",
+                 constaté en direct le 2026-10-28). flex-wrap/gap-3 sont
+                 déjà utilisés ailleurs sur le site (toby-mobile.blade.php),
+                 donc déjà dans le CSS compilé. --}}
+            <div class="mt-6 flex flex-wrap items-center gap-3">
                 <a href="{{$route}}">
                     <x-secondary-button>
                     <span class="fas fa-edit mr-2"></span>

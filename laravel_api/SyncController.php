@@ -72,6 +72,14 @@ class SyncController extends Controller
     // pour malade et bien_non_permanent ; distingué par table ci-dessous.
     private const DATE_ONLY_TABLES = ['malade', 'bien_permanent', 'bien_non_permanent'];
 
+    /** Voir `uploadPhoto()` : type MIME réel du fichier → extension autorisée,
+     * jamais l'inverse (jamais faire confiance au nom donné par le client). */
+    private const IMAGE_EXTENSIONS = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    ];
+
     public function receive(Request $request): JsonResponse
     {
         $idToby = (int) $request->input('id_toby');
@@ -125,6 +133,74 @@ class SyncController extends Controller
         }
 
         return response()->json(['accepted' => $accepted]);
+    }
+
+    /**
+     * Réception d'une photo du Toby (`POST /api/mobile/toby-photo`), en
+     * `multipart/form-data` — pas de JSON, c'est un fichier binaire, donc
+     * hors du mécanisme `TABLES`/`receive()` ci-dessus. Toujours un ajout,
+     * jamais une mise à jour : chaque photo du téléphone a son propre
+     * `uuid`, généré une seule fois avant l'envoi ; le renvoyer après une
+     * coupure réseau est donc idempotent (ignoré silencieusement s'il est
+     * déjà reçu), sans jamais créer de doublon. Le téléphone supprime sa
+     * copie locale dès que cet appel réussit (voir `TobyPhotoService` côté
+     * app) : cette table est la seule à conserver la photo.
+     */
+    public function uploadPhoto(Request $request): JsonResponse
+    {
+        $idToby = (int) $request->input('id_toby');
+        if ($idToby <= 0) {
+            return response()->json(['message' => 'id_toby manquant'], 422);
+        }
+        if (!DB::table('s_toby')->where('IDS_Toby', $idToby)->exists()) {
+            return response()->json(['message' => 'Toby inconnu'], 422);
+        }
+
+        $uuid = (string) $request->input('uuid');
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i',
+            $uuid
+        )) {
+            return response()->json(['message' => 'uuid invalide'], 422);
+        }
+        if (DB::table('mobile_toby_photo')->where('uuid', $uuid)->exists()) {
+            return response()->json(['ok' => true]); // déjà reçue : rien à refaire.
+        }
+
+        $file = $request->file('photo');
+        if (!$file || !$file->isValid()) {
+            return response()->json(['message' => 'photo manquante ou invalide'], 422);
+        }
+        // Vérifier le contenu réel (getMimeType() inspecte le fichier, pas le
+        // nom donné par le client) et dériver l'extension de ce contenu
+        // plutôt que du nom fourni : jamais faire confiance au client.
+        $ext = self::IMAGE_EXTENSIONS[$file->getMimeType()] ?? null;
+        if ($ext === null) {
+            return response()->json(['message' => 'ce fichier n\'est pas une image'], 422);
+        }
+
+        // Dans storage/app/ (jamais dans public/) : un dossier par Toby, un
+        // nom de fichier basé sur l'uuid (déjà vérifié unique ci-dessus).
+        // storage/ n'est accessible par aucune URL directe, quelle que soit
+        // l'organisation réelle du document racine sur cet hébergement — les
+        // photos ne sont donc servies que via la route dédiée
+        // (MobileDataController::photo), jamais comme un fichier statique.
+        $dir = storage_path("app/toby-photos/$idToby");
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $filename = $uuid . '.' . $ext;
+        $file->move($dir, $filename);
+
+        DB::table('mobile_toby_photo')->insert([
+            'uuid' => $uuid,
+            'id_toby' => $idToby,
+            'chemin' => $filename,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return response()->json(['ok' => true]);
     }
 
     /**

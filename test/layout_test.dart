@@ -81,8 +81,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    _expectNotSqueezed(tester, find.text(nom));
     expect(find.text('22/09/2026 → 25/09/2026'), findsOneWidget);
+
+    // Le nom n'est plus affiché que sur la fiche du groupe (voir
+    // PresenceGroupDetailScreen, demandé en direct le 2026-10-28).
+    await tester.tap(find.text('22/09/2026 → 25/09/2026'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    _expectNotSqueezed(tester, find.text(nom));
   });
 
   testWidgets('malades : nom long, texte agrandi', (tester) async {

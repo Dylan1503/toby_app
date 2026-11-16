@@ -16,6 +16,7 @@ import 'services/restore_service.dart';
 import 'services/settings_store.dart';
 import 'services/sync_service.dart';
 import 'services/tantara_service.dart';
+import 'services/toby_photo_service.dart';
 import 'services/type_adidy_service.dart';
 
 /// Dépendances partagées de l'app (câblage simple, sans injection externe).
@@ -38,6 +39,7 @@ class AppServices {
     required this.financementSummary,
     required this.sync,
     required this.restore,
+    required this.tobyPhoto,
   });
 
   final SettingsStore settings;
@@ -57,6 +59,7 @@ class AppServices {
   final FinancementSummaryService financementSummary;
   final SyncService sync;
   final RestoreService restore;
+  final TobyPhotoService tobyPhoto;
 
   static Future<AppServices> create() async {
     final settings = await SettingsStore.load();
@@ -82,6 +85,7 @@ class AppServices {
       financementSummary: FinancementSummaryService(db),
       sync: SyncService(api: api, db: db, settings: settings),
       restore: RestoreService(api: api, db: db, settings: settings),
+      tobyPhoto: TobyPhotoService(db),
     );
   }
 }

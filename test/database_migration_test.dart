@@ -383,4 +383,44 @@ void main() {
 
     await database.close();
   });
+
+  // v9 : toby_photo. Un téléphone en v8 n'a pas cette table ; elle doit
+  // apparaître, vide, sans toucher au reste.
+  test('un téléphone déjà en v8 reçoit toby_photo à la mise à jour', () async {
+    final path = _tempDbPath();
+
+    final old = await openDatabase(
+      path,
+      version: 8,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE malade (
+            id_malade INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT NOT NULL UNIQUE
+          )''');
+      },
+    );
+    await old.close();
+
+    final db = DatabaseHelper(path: path);
+    final database = await db.database;
+
+    final cols = (await database.rawQuery("PRAGMA table_info(toby_photo)"))
+        .map((c) => c['name']);
+    expect(cols, containsAll(['uuid', 'chemin_local', 'is_synced']));
+    expect(await database.query('toby_photo'), isEmpty);
+
+    await database.close();
+  });
+
+  test('une installation neuve a toby_photo', () async {
+    final db = DatabaseHelper(path: inMemoryDatabasePath);
+    final database = await db.database;
+
+    final cols = (await database.rawQuery("PRAGMA table_info(toby_photo)"))
+        .map((c) => c['name']);
+    expect(cols, containsAll(['uuid', 'chemin_local', 'is_synced']));
+
+    await database.close();
+  });
 }

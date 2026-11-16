@@ -5,6 +5,7 @@ import '../services/presence_service.dart';
 import '../utils/dates.dart';
 import '../widgets/app_title.dart';
 import '../widgets/empty_message.dart';
+import 'presence_group_detail_screen.dart';
 
 String _stamp(DateTime d) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -133,16 +134,14 @@ class _HistoryTabState extends State<_HistoryTab> {
   }
 }
 
-/// Un groupe : ses dates en titre, puis ses mpiandry.
+/// Un groupe, résumé en une ligne (dates + nombre de mpiandry) : la liste
+/// des membres vit sur sa propre page (voir [PresenceGroupDetailScreen]),
+/// pour ne pas tout déplier d'entrée sur l'historique — demandé en direct
+/// le 2026-10-28.
 class _GroupCard extends StatelessWidget {
   const _GroupCard(this.group);
 
   final PresenceGroup group;
-
-  static String _time(DateTime d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.hour)}:${two(d.minute)}';
-  }
 
   String get _title {
     final from = displayDay(group.entryDay);
@@ -156,53 +155,31 @@ class _GroupCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _title,
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
-                color: group.isOngoing ? scheme.primary : scheme.onSurface,
-              ),
-            ),
-            const Divider(height: 20),
-            for (final m in group.members)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      m.fullName,
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (m.nomFiangonana.isNotEmpty)
-                      Text(
-                        m.nomFiangonana,
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    Text(
-                      '${Mg.card(m.numCarte)} · ${_time(m.entree)} → '
-                      '${m.sortie == null ? Mg.stayStill : _time(m.sortie!)}',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => PresenceGroupDetailScreen(group: group),
+        )),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _title,
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: group.isOngoing ? scheme.primary : scheme.onSurface,
+                  ),
                 ),
               ),
-          ],
+              Text(
+                '${group.members.length} mpiandry',
+                style: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
       ),
     );
