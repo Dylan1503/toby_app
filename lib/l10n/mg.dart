@@ -274,7 +274,7 @@ abstract final class Mg {
         'mpanolotsaina_2' => 'Mpanolotsaina 2',
         _ => poste,
       };
-  static const bureauEmpty = 'Mbola tsy voafenoina.';
+  static const bureauEmpty = 'Mbola tsy voafeno.';
 
   // -- Ray aman-dreny (champs communs Birao / dirigeant) --
   static const memberName = 'Anarana';

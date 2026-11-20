@@ -308,7 +308,7 @@ class MobileDataController extends Controller
 
         // Toujours les 7 postes, dans l'ordre fixe (BIRAO_POSTES), même ceux
         // sans ligne reçue — comme BiraoScreen côté app (qui montre toujours
-        // les 7, "Mbola tsy voafenoina." pour un poste encore vide).
+        // les 7, "Mbola tsy voafeno." pour un poste encore vide).
         $biraoRows = DB::table('mobile_birao')
             ->where('id_toby', $idToby)
             ->get()

@@ -17,7 +17,7 @@
          (BiraoFormScreen) — demandé en direct le 2026-10-28. Lecture seule :
          pas de modification ici. Un poste peut n'avoir encore aucune ligne
          reçue (jamais "créé"/"supprimé", juste rempli ou non) : affiché
-         "Mbola tsy voafenoina." comme BiraoScreen côté app. --}}
+         "Mbola tsy voafeno." comme BiraoScreen côté app. --}}
     @php
         $card = 'bg-white rounded border shadow p-5 space-y-3';
         $empty = 'text-xs text-gray-500 italic';
@@ -25,7 +25,7 @@
 
     <div class="{{ $card }}">
         @if($membre === null)
-            <div class="{{ $empty }}">Mbola tsy voafenoina.</div>
+            <div class="{{ $empty }}">Mbola tsy voafeno.</div>
         @else
             @php
                 $infoRows = [

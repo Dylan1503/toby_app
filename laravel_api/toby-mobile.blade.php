@@ -231,7 +231,7 @@
                 <a href="{{ route('toby.mobile.birao', ['id' => $id, 'poste' => $b['poste']]) }}"
                    style="display:block; text-decoration:none; color:inherit; border:1px solid #e5e7eb; border-radius:8px; padding:10px 12px;">
                     <div style="font-weight:600; font-size:15px;">{{ \App\Http\Controllers\MobileDataController::biraoPosteLabel($b['poste']) }}</div>
-                    <div style="color:#6b7280; font-size:13px; margin-top:2px;">{{ $b['row']->anarana ?? 'Mbola tsy voafenoina.' }}</div>
+                    <div style="color:#6b7280; font-size:13px; margin-top:2px;">{{ $b['row']->anarana ?? 'Mbola tsy voafeno.' }}</div>
                 </a>
             @endforeach
         </div>

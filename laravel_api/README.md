@@ -487,7 +487,7 @@ poste du Birao en dehors de Poste/Anarana/Fiangonana/Contact.
   étendue : un libellé de colonne vide n'affiche plus de « : » devant (le
   statut est déjà une phrase complète).
 - **Birao** : plus un tableau sur la page principale — poste + nom du
-  titulaire (ou « Mbola tsy voafenoina. »), comme `BiraoScreen`, toujours les
+  titulaire (ou « Mbola tsy voafeno. »), comme `BiraoScreen`, toujours les
   7 postes dans l'ordre fixe de l'app même sans ligne reçue. Clic → fiche du
   poste (`biraoDetail()`, mêmes champs que `BiraoFormScreen`, en lecture
   seule). Nouvelle constante `BIRAO_POSTES`.
@@ -758,6 +758,14 @@ fermer, qui déclenchent le formulaire caché (`sarytEditForm{i}`/
 accessibles en un clic (ouvrir la photo) sans jamais encombrer la grille.
 À recopier : `toby-mobile.blade.php` (remplacement complet). Non testé en
 conditions réelles à l'écriture de cette note.
+
+**2026-11-18 — faute d'orthographe corrigée : "Mbola tsy voafenoina" →
+"Mbola tsy voafeno".** Signalé par l'utilisateur. Corrigé à la source,
+`Mg.bureauEmpty` (`lib/l10n/mg.dart`), et dans les deux endroits du site qui
+l'avaient recopiée telle quelle (`toby-mobile.blade.php`, poste vide dans la
+liste Birao ; `toby-mobile-birao.blade.php`, même texte sur la fiche d'un
+poste). À recopier : `toby-mobile.blade.php` (remplacement complet),
+`toby-mobile-birao.blade.php` (remplacement complet).
 
 ## À faire ensuite (non inclus)
 

@@ -1,4 +1,4 @@
-package com.example.toby_app
+package mg.fjkm.safif.toby
 
 import io.flutter.embedding.android.FlutterActivity
 
